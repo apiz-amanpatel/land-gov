@@ -1,0 +1,31 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+
+concurrency: production
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: cp .env.example .env
+      - run: docker compose up -d --build --wait db redis
+      - run: docker compose run --rm --build backend pytest -q
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        env:
+          KEY: ${{ secrets.VM_SSH_KEY }}
+          HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+          TARGET: ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "$KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          echo "$HOSTS" > ~/.ssh/known_hosts
+          ssh "$TARGET" 'set -e; cd land-gov-platform; git pull --ff-only; docker compose -f infra/docker-compose.prod.yml --env-file .env up -d --build --wait; docker compose -f infra/docker-compose.prod.yml --env-file .env exec -T backend python -c "import urllib.request as u; u.urlopen("http://localhost:8000/health")"'

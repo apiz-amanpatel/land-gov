@@ -1,0 +1,13 @@
+name: ci
+
+on:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: cp .env.example .env
+      - run: docker compose up -d --build --wait db redis
+      - run: docker compose run --rm --build backend pytest -q
