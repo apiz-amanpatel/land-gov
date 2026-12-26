@@ -1,0 +1,22 @@
+[
+  {
+    "query": "social impact assessment study preparation",
+    "expected_section": "VERIFY_AGAINST_OFFICIAL_PDF"
+  },
+  {
+    "query": "consent of affected families for public private partnership",
+    "expected_section": "VERIFY_AGAINST_OFFICIAL_PDF"
+  },
+  {
+    "query": "rehabilitation and resettlement award by collector",
+    "expected_section": "VERIFY_AGAINST_OFFICIAL_PDF"
+  },
+  {
+    "query": "return of unutilised land after five years",
+    "expected_section": "VERIFY_AGAINST_OFFICIAL_PDF"
+  },
+  {
+    "query": "urgency clause land acquisition defence national security",
+    "expected_section": "VERIFY_AGAINST_OFFICIAL_PDF"
+  }
+]
