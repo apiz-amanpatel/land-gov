@@ -639,8 +639,9 @@ def render_khasra_report_pdf(report: dict[str, Any]) -> bytes:
     story.append(Spacer(1, 0.15 * cm))
     story.append(
         Paragraph(
-            "Verify officially at MP Bhulekh (webgis2.mpbhulekh.gov.in), "
-            "eCourts (services.ecourts.gov.in), and MP RCCMS (rcms.mp.gov.in).",
+            "NOT A CERTIFIED COPY — Academic prototype display only. Obtain official certified "
+            "Khasra / B-1 copies from MP Bhulekh (webgis2.mpbhulekh.gov.in), IGRMP (www.mpigr.gov.in), "
+            "eCourts India (services.ecourts.gov.in/ecourtindia_v6/), or MP RCCMS (rcms.mp.gov.in).",
             styles["Italic"],
         )
     )

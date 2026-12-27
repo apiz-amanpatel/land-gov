@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { API_BASE_URL, apiFetch, ApiError } from "@/lib/api";
+import CertifiedCopyNotice from "@/components/CertifiedCopyNotice";
 
 interface DossierResponse {
   source_table?: string;
@@ -183,6 +184,7 @@ export default function ParcelDossierDrawer({
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
+        <CertifiedCopyNotice compact />
         {!ulpin && (
           <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
             This parcel does not have a registered ULPIN yet, so the unified

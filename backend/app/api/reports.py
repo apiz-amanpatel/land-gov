@@ -28,10 +28,12 @@ router = APIRouter(prefix="/reports", tags=["reports"])
 DISPUTE_VISIBLE_ROLES = {"POLICYMAKER", "GOVT_OFFICIAL", "RESEARCHER", "INSTITUTE"}
 
 ADVISORY_DISCLAIMER = (
-    "Academic Prototype — Not an Official Certified Record. All scores, projections, "
-    "and indices in this report are loaded from saved database simulation runs to support "
-    "evidence-based policy evaluation. They do not constitute executive or judicial "
-    "determinations and require human-in-the-loop expert verification."
+    "NOT A CERTIFIED COPY — Academic prototype display only. Obtain official certified "
+    "Khasra / B-1 copies from MP Bhulekh (webgis2.mpbhulekh.gov.in), IGRMP (www.mpigr.gov.in), "
+    "eCourts India (services.ecourts.gov.in/ecourtindia_v6/), or MP RCCMS (rcms.mp.gov.in). "
+    "All scores, projections, and indices in this report are loaded from saved database "
+    "simulation runs to support evidence-based policy evaluation and require human-in-the-loop "
+    "expert verification."
 )
 
 

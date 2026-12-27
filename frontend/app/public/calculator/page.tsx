@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Calculator, Info } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
+import CertifiedCopyNotice from "@/components/CertifiedCopyNotice";
 import { API_BASE_URL } from "@/lib/api";
 
 interface RateItem {
@@ -65,6 +66,7 @@ export default function PublicCalculatorPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
+      <CertifiedCopyNotice />
       <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
         {t(
           "Rates currently labelled DEMO are indicative placeholder schedules for academic testing — NOT official MP IGR rates. Missing villages are never invented. Replace with official uploads via POST /api/v1/public/rates.",

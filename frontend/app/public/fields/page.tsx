@@ -4,6 +4,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import CertifiedCopyNotice from "@/components/CertifiedCopyNotice";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 type Village = { village_code: string; village: string; tehsil: string; fields: number };
@@ -74,6 +75,7 @@ export default function RealFieldMap() {
 
   return (
     <div className="space-y-3 p-4 text-slate-900 dark:text-slate-100">
+      <CertifiedCopyNotice />
       <h1 className="text-2xl font-semibold">Real khasra map, Indore</h1>
       <div className="flex flex-wrap gap-2">
         <select aria-label="Village" className={control} value={code} onChange={(e) => setCode(e.target.value)}>
