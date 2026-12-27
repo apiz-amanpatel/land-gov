@@ -11,16 +11,24 @@ import {
   ShieldAlert,
   X,
 } from "lucide-react";
-import { apiFetch, ApiError } from "@/lib/api";
+import { API_BASE_URL, apiFetch, ApiError } from "@/lib/api";
 
 interface DossierResponse {
+  source_table?: string;
   parcel: {
     ulpin: string;
     village: string;
+    village_code?: string | null;
+    tehsil?: string | null;
     khasra_number: string;
     land_use: string;
+    land_cover_2016_19?: string | null;
+    land_cover_label?: string | null;
     area_hectares: number;
-    owner_count: number;
+    area_sqm?: number;
+    building_share_2023?: number | null;
+    pressure?: number | null;
+    owner_count: number | null;
     cadastral_verified: boolean;
     verification_status: string;
     data_source: string;
@@ -46,6 +54,20 @@ interface DossierResponse {
     year: number;
     ndvi_mean: number;
     land_use_snapshot: string | null;
+  }[];
+  ndvi_latest?: {
+    scene_id: string;
+    image_date: string;
+    cloud_cover_pct: number | null;
+    ndvi_mean: number;
+    pixel_count: number;
+    badge: string;
+  } | null;
+  nearby_infrastructure?: {
+    layer_type: string;
+    name: string;
+    distance_m: number;
+    badge: string;
   }[];
   climate_recent: {
     observed_date: string;
@@ -212,8 +234,18 @@ export default function ParcelDossierDrawer({
                 <div>
                   Use: <strong>{dossier.parcel.land_use}</strong>
                 </div>
+                {dossier.parcel.tehsil && (
+                  <div>
+                    Tehsil: <strong>{dossier.parcel.tehsil}</strong>
+                  </div>
+                )}
                 <div>
-                  Owners: <strong>{dossier.parcel.owner_count}</strong>
+                  Owners:{" "}
+                  <strong>
+                    {dossier.parcel.owner_count === null
+                      ? "Not stored"
+                      : dossier.parcel.owner_count}
+                  </strong>
                 </div>
                 <div>
                   Verified:{" "}
@@ -221,8 +253,68 @@ export default function ParcelDossierDrawer({
                     {dossier.parcel.cadastral_verified ? "Yes" : "No"}
                   </strong>
                 </div>
+                {dossier.parcel.building_share_2023 !== undefined &&
+                  dossier.parcel.building_share_2023 !== null && (
+                    <div>
+                      Buildings (2023):{" "}
+                      <strong>
+                        {(dossier.parcel.building_share_2023 * 100).toFixed(1)}%
+                      </strong>
+                    </div>
+                  )}
+                {dossier.parcel.pressure !== undefined &&
+                  dossier.parcel.pressure !== null && (
+                    <div className="col-span-2">
+                      Building Pressure Score:{" "}
+                      <strong>
+                        {(dossier.parcel.pressure * 100).toFixed(1)} / 100
+                      </strong>{" "}
+                      <span className="text-[10px] text-amber-700 dark:text-amber-300">
+                        (not legal diversion)
+                      </span>
+                    </div>
+                  )}
+                {dossier.parcel.land_cover_label && (
+                  <div className="col-span-2">
+                    Land Cover (2016-19):{" "}
+                    <strong>
+                      {dossier.parcel.land_cover_label} (
+                      {dossier.parcel.land_cover_2016_19})
+                    </strong>
+                  </div>
+                )}
               </dl>
+              {dossier.parcel.badge === "REAL" && dossier.parcel.ulpin && (
+                <a
+                  href={`${API_BASE_URL}/api/v1/fields/${encodeURIComponent(dossier.parcel.ulpin)}/report.pdf`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-800"
+                >
+                  <FileText className="h-3.5 w-3.5" /> Download Khasra Report (PDF)
+                </a>
+              )}
             </section>
+
+            {/* Nearby Infrastructure */}
+            {dossier.nearby_infrastructure &&
+              dossier.nearby_infrastructure.length > 0 && (
+                <section className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                  <h3 className="mb-1.5 font-semibold">
+                    Nearby Infrastructure (OSM REAL)
+                  </h3>
+                  <ul className="space-y-1 text-[11px]">
+                    {dossier.nearby_infrastructure.slice(0, 6).map((inf, idx) => (
+                      <li key={idx} className="flex justify-between gap-2">
+                        <span className="truncate">{inf.name}</span>
+                        <span className="shrink-0 font-mono text-slate-500">
+                          {inf.distance_m} m
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
             {/* Plain-Language EN/HI Summary */}
             <section className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">

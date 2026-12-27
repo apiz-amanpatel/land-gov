@@ -2,6 +2,7 @@
 
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -84,11 +85,33 @@ export default function RealFieldMap() {
       </div>
       <div ref={box} className="h-[65vh] w-full overflow-hidden rounded-xl" />
       {picked && (
-        <p className="rounded-xl border border-slate-300 p-3 dark:border-slate-700">
-          <b>Khasra {picked.khasra_no}</b>, {picked.village}. ULPIN {picked.ulpin}. Area {Number(picked.area_ha).toFixed(3)} ha.
-          {" "}Buildings cover {(picked.building_share_2023 * 100).toFixed(0)}% (2023).
-          {picked.pressure != null && ` Building pressure score ${(picked.pressure * 100).toFixed(1)} of 100.`}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-300 bg-white p-3 text-sm dark:border-slate-700 dark:bg-slate-900">
+          <p>
+            <b>Khasra {picked.khasra_no}</b>, {picked.village}.{" "}
+            {picked.ulpin ? <>ULPIN <span className="font-mono">{picked.ulpin}</span>. </> : null}
+            Area {Number(picked.area_ha).toFixed(3)} ha.
+            {" "}Buildings cover {(picked.building_share_2023 * 100).toFixed(0)}% (2023).
+            {picked.pressure != null && ` Building pressure score ${(picked.pressure * 100).toFixed(1)} of 100.`}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={`/public/map?village=${encodeURIComponent(picked.village)}&khasra=${encodeURIComponent(picked.khasra_no)}${picked.ulpin ? `&ulpin=${encodeURIComponent(picked.ulpin)}` : ""}`}
+              className="rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-950"
+            >
+              Open Full Report
+            </Link>
+            {picked.ulpin && (
+              <a
+                href={`${API}/api/v1/fields/${encodeURIComponent(picked.ulpin)}/report.pdf`}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-100 dark:hover:bg-slate-800"
+              >
+                Download PDF
+              </a>
+            )}
+          </div>
+        </div>
       )}
       <p className="text-sm">Colour shows how often similar farmland had buildings by 2023 (blue low, red high, grey not farmland). It is not a legal diversion status. {source}</p>
     </div>

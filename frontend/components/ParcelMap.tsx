@@ -26,6 +26,7 @@ export interface ParcelMapProps {
   draftPoints?: [number, number][];
   drawnShapes?: DrawnShape[];
   onMapClick?: (lngLat: [number, number]) => void;
+  focusFeature?: ParcelFeature | null;
 }
 
 type BasemapId = "street" | "light" | "dark" | "satellite";
@@ -202,6 +203,7 @@ export default function ParcelMap({
   draftPoints = [],
   drawnShapes = [],
   onMapClick,
+  focusFeature = null,
 }: ParcelMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -478,6 +480,25 @@ export default function ParcelMap({
       src.setData(buildDrawGeoJson(drawMode, draftPoints, drawnShapes));
     }
   }, [drawMode, draftPoints, drawnShapes, mapReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !focusFeature?.geometry) return;
+    const bounds = new maplibregl.LngLatBounds();
+    const pairs = JSON.stringify(focusFeature.geometry).match(/\[-?\d+\.?\d*,-?\d+\.?\d*\]/g);
+    if (!pairs || pairs.length === 0) return;
+    for (const pair of pairs) {
+      try {
+        const [lng, lat] = JSON.parse(pair) as [number, number];
+        bounds.extend([lng, lat]);
+      } catch {
+        // ignore malformed coordinate
+      }
+    }
+    if (!bounds.isEmpty()) {
+      map.fitBounds(bounds, { padding: 60, maxZoom: 18, duration: 500 });
+    }
+  }, [focusFeature, mapReady]);
 
   return (
     <div className="relative h-full min-h-[420px] w-full">

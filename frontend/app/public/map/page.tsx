@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import {
   Bell,
   ExternalLink,
+  FileText,
   MapPin,
   Satellite,
   Search,
@@ -29,15 +30,22 @@ interface KnowYourLandData {
   parcel: {
     ulpin: string;
     village: string;
+    village_code?: string | null;
+    tehsil?: string | null;
     khasra_number: string;
     land_use: string;
+    land_cover_2016_19?: string | null;
+    land_cover_label?: string | null;
     area_hectares: number;
     area_sqm: number;
+    building_share_2023?: number | null;
+    pressure?: number | null;
     cadastral_verified: boolean;
     verification_status: string;
     data_source: string;
     badge: "REAL" | "DEMO";
   };
+  geometry?: ParcelFeature["geometry"];
   disputes: { cases_masked: boolean; mask_reason: string };
   elevation_and_climate: {
     elevation_m: number | null;
@@ -71,6 +79,7 @@ export default function PublicMapPage() {
   const [village, setVillage] = useState("Rau");
   const [khasra, setKhasra] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
+  const [focusFeature, setFocusFeature] = useState<ParcelFeature | null>(null);
   const [dossier, setDossier] = useState<KnowYourLandData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingDossier, setLoadingDossier] = useState(false);
@@ -95,7 +104,16 @@ export default function PublicMapPage() {
   };
 
   useEffect(() => {
-    loadParcels();
+    const sp = new URLSearchParams(window.location.search);
+    const qVillage = sp.get("village") || "Rau";
+    const qKhasra = sp.get("khasra") || "";
+    const qUlpin = sp.get("ulpin") || "";
+    setVillage(qVillage);
+    setKhasra(qKhasra);
+    loadParcels(qVillage, qKhasra);
+    if (qUlpin || qKhasra) {
+      lookupParcel({ ulpin: qUlpin || undefined, village: qVillage, khasra: qKhasra || undefined });
+    }
   }, []);
 
   const lookupParcel = async (params: { ulpin?: string; village?: string; khasra?: string }) => {
@@ -114,6 +132,32 @@ export default function PublicMapPage() {
       const data = (await res.json()) as KnowYourLandData;
       setDossier(data);
       if (data.parcel.ulpin) setSelected([data.parcel.ulpin]);
+      if (data.geometry) {
+        const feat: ParcelFeature = {
+          type: "Feature",
+          geometry: data.geometry,
+          properties: {
+            ulpin: data.parcel.ulpin,
+            village: data.parcel.village,
+            khasra_number: data.parcel.khasra_number,
+            survey_number: data.parcel.khasra_number,
+            district: "Indore",
+            state_code: "MP",
+            land_use: data.parcel.land_use,
+            area_hectares: data.parcel.area_hectares,
+            owner_count: 0,
+            cadastral_verified: data.parcel.cadastral_verified,
+            is_demo: data.parcel.badge === "DEMO",
+            badge: data.parcel.badge,
+          },
+        };
+        setFocusFeature(feat);
+        setFc((prev) => {
+          if (!prev) return { type: "FeatureCollection", features: [feat] };
+          const exists = prev.features.some((f) => f.properties.ulpin === feat.properties.ulpin);
+          return exists ? prev : { ...prev, features: [...prev.features, feat] };
+        });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Lookup failed");
     } finally {
@@ -194,6 +238,7 @@ export default function PublicMapPage() {
               colorMetric="land_use"
               layerOpacity={0.28}
               selectedUlpins={selected}
+              focusFeature={focusFeature}
               onToggleSelect={(u) => lookupParcel({ ulpin: u })}
               onInspect={(feat: ParcelFeature) =>
                 lookupParcel({
@@ -231,7 +276,13 @@ export default function PublicMapPage() {
                     ULPIN: {dossier.parcel.ulpin || t("Unknown", "अज्ञात")}
                   </p>
                 </div>
-                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    dossier.parcel.badge === "REAL"
+                      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                      : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                  }`}
+                >
                   {dossier.parcel.badge}
                 </span>
               </div>
@@ -249,8 +300,36 @@ export default function PublicMapPage() {
                 </div>
                 <div className="rounded border border-slate-100 p-2 dark:border-slate-800">
                   <dt className="text-slate-500">{t("Land Use", "भूमि उपयोग")}</dt>
-                  <dd className="font-semibold">{dossier.parcel.land_use}</dd>
+                  <dd className="font-semibold">
+                    {dossier.parcel.land_cover_label || dossier.parcel.land_use}
+                  </dd>
                 </div>
+                {dossier.parcel.tehsil && (
+                  <div className="rounded border border-slate-100 p-2 dark:border-slate-800">
+                    <dt className="text-slate-500">{t("Tehsil", "तहसील")}</dt>
+                    <dd className="font-semibold">{dossier.parcel.tehsil}</dd>
+                  </div>
+                )}
+                {dossier.parcel.building_share_2023 !== undefined &&
+                  dossier.parcel.building_share_2023 !== null && (
+                    <div className="rounded border border-slate-100 p-2 dark:border-slate-800">
+                      <dt className="text-slate-500">{t("Buildings (2023)", "भवन (2023)")}</dt>
+                      <dd className="font-semibold">
+                        {(dossier.parcel.building_share_2023 * 100).toFixed(1)}%
+                      </dd>
+                    </div>
+                  )}
+                {dossier.parcel.pressure !== undefined &&
+                  dossier.parcel.pressure !== null && (
+                    <div className="col-span-2 rounded border border-slate-100 p-2 dark:border-slate-800">
+                      <dt className="text-slate-500">
+                        {t("Building Pressure Score (not legal diversion)", "भवन दबाव स्कोर (कानूनी डायवर्जन नहीं)")}
+                      </dt>
+                      <dd className="font-semibold">
+                        {(dossier.parcel.pressure * 100).toFixed(1)} / 100
+                      </dd>
+                    </div>
+                  )}
                 <div className="rounded border border-slate-100 p-2 dark:border-slate-800">
                   <dt className="text-slate-500">{t("Elevation / Flood", "ऊँचाई / बाढ़ जोखिम")}</dt>
                   <dd className="font-semibold">
@@ -294,6 +373,16 @@ export default function PublicMapPage() {
               )}
 
               <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                {dossier.parcel.badge === "REAL" && dossier.parcel.ulpin && (
+                  <a
+                    href={`${API_BASE_URL}/api/v1/fields/${encodeURIComponent(dossier.parcel.ulpin)}/report.pdf`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-800"
+                  >
+                    <FileText className="h-3 w-3" /> {t("PDF Report", "PDF रिपोर्ट")}
+                  </a>
+                )}
                 <Link
                   href={`/public/grievance?village=${encodeURIComponent(dossier.parcel.village)}&khasra=${encodeURIComponent(dossier.parcel.khasra_number)}`}
                   className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-medium text-white dark:bg-slate-100 dark:text-slate-900"

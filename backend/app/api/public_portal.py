@@ -24,6 +24,12 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.user import User
+from app.services.cadastral import (
+    SOURCE_ATTRIBUTION,
+    get_cadastral_field_report,
+    land_cover_info,
+    search_cadastral_fields,
+)
 
 router = APIRouter(prefix="/public", tags=["public-portal"])
 
@@ -115,9 +121,57 @@ async def public_parcels_geojson(
     village: str | None = Query(default=None),
     khasra: str | None = Query(default=None),
     limit: int = Query(default=300, ge=1, le=600),
+    source: str = Query(default="auto", pattern="^(auto|real|demo)$"),
     db: AsyncSession = Depends(get_db),
 ):
-    """Public GeoJSON layer: strictly omits owner names, PII, and dispute details."""
+    """Public GeoJSON layer: prefers real `cadastral_fields` (zero owner PII), falls back to demo `land_parcels`."""
+    if source in ("auto", "real"):
+        real_rows = await search_cadastral_fields(
+            db,
+            village=village,
+            khasra=khasra,
+            limit=limit,
+        )
+        if real_rows:
+            features = []
+            for r in real_rows:
+                lc_label, coarse_use = land_cover_info(r["land_cover_2016_19"])
+                features.append(
+                    {
+                        "type": "Feature",
+                        "geometry": json.loads(r["geom_json"]),
+                        "properties": {
+                            "ulpin": r["ulpin"],
+                            "village": r["village"],
+                            "village_code": r["village_code"],
+                            "tehsil": r["tehsil"],
+                            "khasra_number": r["khasra_no"],
+                            "survey_number": r["khasra_no"],
+                            "district": "Indore",
+                            "state_code": "MP",
+                            "land_use": coarse_use,
+                            "land_cover_2016_19": r["land_cover_2016_19"],
+                            "land_cover_label": lc_label,
+                            "area_hectares": float(r["area_ha"] or 0.0),
+                            "building_share_2023": float(r["building_share_2023"] or 0.0),
+                            "pressure": float(r["pressure"]) if r["pressure"] is not None else None,
+                            "cadastral_verified": True,
+                            "verification_status": "RESEARCH_COPY",
+                            "data_source": SOURCE_ATTRIBUTION,
+                            "is_demo": False,
+                            "badge": "REAL",
+                            "cases_masked": True,
+                            "mask_reason": "hidden for your role",
+                        },
+                    }
+                )
+            return {
+                "type": "FeatureCollection",
+                "source_table": "cadastral_fields",
+                "notice": "Academic research copy — not an official government record. Owner names are not stored.",
+                "features": features,
+            }
+
     clauses: list[str] = []
     params: dict[str, Any] = {"limit": limit}
     if village and village.strip():
@@ -173,6 +227,7 @@ async def public_parcels_geojson(
     ]
     return {
         "type": "FeatureCollection",
+        "source_table": "land_parcels",
         "notice": PUBLIC_NOTICE,
         "features": features,
     }
@@ -185,9 +240,19 @@ async def know_your_land(
     khasra: str | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
 ):
-    """Public Know Your Land lookup with EN/HI plain-language summary (zero PII)."""
+    """Public Know Your Land lookup: prefers real `cadastral_fields`, falls back to demo `land_parcels` (zero PII)."""
     if not ulpin and not (village or khasra):
         raise HTTPException(status_code=400, detail="Provide ulpin, or village and/or khasra.")
+
+    real_report = await get_cadastral_field_report(
+        db,
+        ulpin=ulpin,
+        village=village,
+        khasra=khasra,
+        role="PUBLIC",
+    )
+    if real_report:
+        return real_report
 
     if ulpin:
         where_sql = "lp.ulpin = :u"
