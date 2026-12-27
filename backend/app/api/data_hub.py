@@ -482,7 +482,11 @@ async def sync_data_hub_source(
             ]
             records = []
             last_status = 200
-            async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
+            async with httpx.AsyncClient(
+                timeout=25.0,
+                follow_redirects=True,
+                headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"},
+            ) as client:
                 for url in urls_to_try:
                     r = await client.get(url)
                     last_status = r.status_code

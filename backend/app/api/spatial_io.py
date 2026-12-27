@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.user import User
+from app.services.cadastral import has_cadastral_fields, has_table, land_cover_info
 
 router = APIRouter(tags=["spatial-io"])
 
@@ -108,34 +109,100 @@ async def export_parcels(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    rows = (
-        await db.execute(
-            text(
-                """
-                SELECT
-                    p.ulpin,
-                    p.label,
-                    p.state_code,
-                    p.district,
-                    p.village,
-                    p.survey_number,
-                    p.land_use,
-                    p.area_hectares,
-                    p.owner_count,
-                    p.cadastral_verified,
-                    p.dispute_flag,
-                    COUNT(c.case_id) FILTER (WHERE c.status = 'PENDING') AS pending_cases,
-                    ST_AsGeoJSON(p.geometry) AS geojson
-                FROM land_parcels p
-                LEFT JOIN court_cases c ON c.parcel_id = p.parcel_id
-                WHERE p.ulpin = ANY(:ulpins)
-                GROUP BY p.parcel_id
-                ORDER BY p.ulpin ASC
-                """
-            ),
-            {"ulpins": payload.ulpins},
-        )
-    ).mappings().all()
+    rows = [
+        dict(r)
+        for r in (
+            await db.execute(
+                text(
+                    """
+                    SELECT
+                        p.ulpin,
+                        p.label,
+                        p.state_code,
+                        p.district,
+                        p.village,
+                        p.survey_number,
+                        p.land_use,
+                        p.area_hectares,
+                        p.owner_count,
+                        p.cadastral_verified,
+                        p.dispute_flag,
+                        COUNT(c.case_id) FILTER (WHERE c.status = 'PENDING') AS pending_cases,
+                        ST_AsGeoJSON(p.geometry) AS geojson
+                    FROM land_parcels p
+                    LEFT JOIN court_cases c ON c.parcel_id = p.parcel_id
+                    WHERE p.ulpin = ANY(:ulpins)
+                    GROUP BY p.parcel_id
+                    ORDER BY p.ulpin ASC
+                    """
+                ),
+                {"ulpins": payload.ulpins},
+            )
+        ).mappings().all()
+    ]
+
+    found_ulpins = {str(r["ulpin"]) for r in rows}
+    remaining = [u for u in payload.ulpins if u not in found_ulpins]
+    if remaining and await has_cadastral_fields(db):
+        use_cases = await has_table(db, "field_court_cases")
+        field_rows = (
+            await db.execute(
+                text(
+                    """
+                    SELECT
+                        ulpin,
+                        khasra_no,
+                        village,
+                        tehsil,
+                        land_cover_2016_19,
+                        area_ha,
+                        building_share_2023,
+                        pressure,
+                        ST_AsGeoJSON(geometry, 6) AS geojson
+                    FROM cadastral_fields
+                    WHERE ulpin = ANY(:ulpins)
+                    ORDER BY ulpin ASC
+                    """
+                ),
+                {"ulpins": remaining},
+            )
+        ).mappings().all()
+        pending_map: dict[str, int] = {}
+        if use_cases and field_rows:
+            case_rows = (
+                await db.execute(
+                    text(
+                        """
+                        SELECT ulpin, COUNT(*) AS cnt
+                        FROM field_court_cases
+                        WHERE ulpin = ANY(:ulpins) AND UPPER(status) = 'PENDING'
+                        GROUP BY ulpin
+                        """
+                    ),
+                    {"ulpins": [r["ulpin"] for r in field_rows]},
+                )
+            ).mappings().all()
+            pending_map = {str(cr["ulpin"]): int(cr["cnt"] or 0) for cr in case_rows}
+        for fr in field_rows:
+            _lc_label, coarse_use = land_cover_info(fr["land_cover_2016_19"])
+            p_cnt = pending_map.get(str(fr["ulpin"]), 0)
+            rows.append(
+                {
+                    "ulpin": fr["ulpin"],
+                    "label": f"{fr['village']} #{fr['khasra_no']}",
+                    "state_code": "MP",
+                    "district": "Indore",
+                    "village": fr["village"],
+                    "survey_number": fr["khasra_no"],
+                    "land_use": coarse_use,
+                    "area_hectares": float(fr["area_ha"] or 0.0),
+                    "owner_count": 0,
+                    "cadastral_verified": True,
+                    "dispute_flag": p_cnt > 0,
+                    "pending_cases": p_cnt,
+                    "geojson": fr["geojson"],
+                }
+            )
 
     can_see_dispute = current_user.role in (FULL_DISPUTE_ROLES | SUMMARY_DISPUTE_ROLES)
 

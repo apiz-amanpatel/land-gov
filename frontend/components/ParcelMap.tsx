@@ -504,7 +504,7 @@ export default function ParcelMap({
     <div className="relative h-full min-h-[420px] w-full">
       <div ref={containerRef} className="h-full w-full" />
 
-      <div className="absolute right-3 top-3 z-20 flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 text-xs shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
+      <div className="absolute bottom-14 right-3 z-20 flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 text-xs shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
         {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => (
           <button
             key={id}

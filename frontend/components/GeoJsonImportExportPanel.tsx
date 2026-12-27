@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Download, Upload, AlertCircle, CheckCircle2 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { getToken } from "@/lib/auth";
 
 interface ValidationResult {
   total: number;
@@ -53,13 +54,13 @@ export default function GeoJsonImportExportPanel({
     setBusy(true);
     setError(null);
     try {
-      const token = window.localStorage.getItem("landgov_token") || "";
+      const token = getToken() || "";
       const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
       const resp = await fetch(`${base}/api/v1/spatial/export`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ ulpins: selectedUlpins, format }),
       });

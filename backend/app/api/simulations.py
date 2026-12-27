@@ -9,6 +9,7 @@ from app.core.audit import log_audit
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.parcel import LandParcel
+from app.services.cadastral import has_cadastral_fields
 from app.models.simulation import RunParcel, SimulationRun
 from app.models.user import User
 from app.models.workspace import WorkspaceMember
@@ -63,20 +64,31 @@ async def _validate_workspace_write(
         )
 
 
-async def _resolve_parcels(db: AsyncSession, ulpins: list[str]) -> list[LandParcel]:
+async def _resolve_parcels(db: AsyncSession, ulpins: list[str]) -> tuple[list[LandParcel], list[str]]:
     unique_ulpins = list(dict.fromkeys(ulpins))
     res = await db.execute(
         select(LandParcel).where(LandParcel.ulpin.in_(unique_ulpins))
     )
     found = list(res.scalars().all())
     found_set = {p.ulpin for p in found}
-    missing = [u for u in unique_ulpins if u not in found_set]
-    if missing:
+    remaining = [u for u in unique_ulpins if u not in found_set]
+
+    real_found: list[str] = []
+    if remaining and await has_cadastral_fields(db):
+        field_res = await db.execute(
+            text("SELECT DISTINCT ulpin FROM cadastral_fields WHERE ulpin = ANY(:u)"),
+            {"u": remaining},
+        )
+        real_found_set = {str(r[0]) for r in field_res.all()}
+        real_found = [u for u in remaining if u in real_found_set]
+        remaining = [u for u in remaining if u not in real_found_set]
+
+    if remaining:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Unknown parcel ULPIN(s): {', '.join(missing)}",
+            detail=f"Unknown parcel ULPIN(s): {', '.join(remaining)}",
         )
-    return found
+    return found, real_found
 
 
 async def _create_and_enqueue(
@@ -88,14 +100,18 @@ async def _create_and_enqueue(
     workspace_id: UUID | None,
 ) -> SimulationQueuedResponse:
     await _validate_workspace_write(db, workspace_id, user.user_id)
-    parcels = await _resolve_parcels(db, ulpins)
+    parcels, real_ulpins = await _resolve_parcels(db, ulpins)
+
+    run_params = {**parameters}
+    if real_ulpins:
+        run_params["real_field_ulpins"] = real_ulpins
 
     run = SimulationRun(
         user_id=user.user_id,
         workspace_id=workspace_id,
         model=model,
         status="QUEUED",
-        parameters=parameters,
+        parameters=run_params,
     )
     db.add(run)
     await db.flush()
@@ -109,7 +125,7 @@ async def _create_and_enqueue(
         user_id=user.user_id,
         entity="simulation_runs",
         entity_id=str(run.run_id),
-        details={"parcel_count": len(parcels)},
+        details={"parcel_count": len(parcels) + len(real_ulpins)},
     )
     await db.commit()
 

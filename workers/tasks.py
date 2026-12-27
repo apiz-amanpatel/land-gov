@@ -69,6 +69,61 @@ def run_simulation_task(run_id_str: str) -> dict[str, str]:
 
             parcels_data = [dict(r) for r in parcel_rows]
 
+            # Resolve real Indore khasra ULPINs from cadastral_fields when present
+            real_ulpins = list(dict.fromkeys(params.get("real_field_ulpins") or []))
+            if not real_ulpins and params.get("parcel_ulpins"):
+                seen_u = {str(p["ulpin"]) for p in parcels_data}
+                real_ulpins = [str(u) for u in params["parcel_ulpins"] if str(u) not in seen_u]
+
+            if real_ulpins:
+                has_cf = bool(
+                    db.execute(text("SELECT to_regclass('public.cadastral_fields') IS NOT NULL")).scalar()
+                )
+                if has_cf:
+                    has_fcc = bool(
+                        db.execute(text("SELECT to_regclass('public.field_court_cases') IS NOT NULL")).scalar()
+                    )
+                    cf_rows = db.execute(
+                        text(
+                            """
+                            SELECT ulpin, area_ha, pressure, building_share_2023
+                            FROM cadastral_fields
+                            WHERE ulpin = ANY(:u)
+                            ORDER BY ulpin ASC
+                            """
+                        ),
+                        {"u": real_ulpins},
+                    ).mappings().all()
+                    pending_map: dict[str, int] = {}
+                    if has_fcc and cf_rows:
+                        cr = db.execute(
+                            text(
+                                """
+                                SELECT ulpin, COUNT(*) AS cnt
+                                FROM field_court_cases
+                                WHERE ulpin = ANY(:u) AND UPPER(status) = 'PENDING'
+                                GROUP BY ulpin
+                                """
+                            ),
+                            {"u": [str(r["ulpin"]) for r in cf_rows]},
+                        ).mappings().all()
+                        pending_map = {str(r["ulpin"]): int(r["cnt"] or 0) for r in cr}
+                    for r in cf_rows:
+                        u = str(r["ulpin"])
+                        parcels_data.append(
+                            {
+                                "ulpin": u,
+                                "area_hectares": float(r["area_ha"] or 0.0),
+                                "owner_count": 0,  # Zero PII stored in research copy
+                                "cadastral_verified": True,
+                                "ndvi_degradation": None,
+                                "dist_infra_km": None,
+                                "circle_rate_var_pct": None,
+                                "canal_irrigation": None,
+                                "pending_cases": pending_map.get(u, 0),
+                            }
+                        )
+
             if model == "DIVERSION":
                 result_payload = compute_diversion(
                     parcels=parcels_data,
