@@ -62,7 +62,11 @@ def _generate_grounded_answer(query: str, results: list[dict[str, Any]]) -> str 
             f"[chunk_id={r['chunk_id']}] ({r['title']} - {r.get('section_ref') or 'N/A'}):\n{r['content']}"
             for r in results
         )
-        client = OpenAI(api_key=api_key, base_url=base_url) if base_url else OpenAI(api_key=api_key)
+        client = (
+            OpenAI(api_key=api_key, base_url=base_url, timeout=10.0, max_retries=0)
+            if base_url
+            else OpenAI(api_key=api_key, timeout=10.0, max_retries=0)
+        )
         resp = client.chat.completions.create(
             model=model,
             temperature=0.0,

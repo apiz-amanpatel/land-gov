@@ -190,12 +190,20 @@ async def search_cadastral_fields(
                 FROM cadastral_fields
                 WHERE {' AND '.join(clauses)}
                 ORDER BY
+                    CASE WHEN LOWER(village) = LOWER(COALESCE(:exact_v, '')) THEN 0
+                         WHEN LOWER(village) LIKE LOWER(COALESCE(:like_v, '')) THEN 1
+                         ELSE 2 END,
                     CASE WHEN LOWER(COALESCE(khasra_no, '')) = LOWER(COALESCE(:exact_k, '')) THEN 0 ELSE 1 END,
                     village, khasra_no
                 LIMIT :limit
                 """
             ),
-            {**params, "exact_k": khasra.strip() if khasra else None},
+            {
+                **params,
+                "exact_v": village.strip() if village else None,
+                "like_v": f"%{village.strip()}%" if village else None,
+                "exact_k": khasra.strip() if khasra else None,
+            },
         )
     ).mappings().all()
     return [dict(r) for r in rows]
@@ -241,8 +249,10 @@ async def get_cadastral_field_report(
                 FROM cadastral_fields cf
                 WHERE {' AND '.join(clauses)}
                 ORDER BY
+                    CASE WHEN LOWER(cf.village) = LOWER(COALESCE(:exact_v, '')) THEN 0
+                         WHEN LOWER(cf.village) LIKE LOWER(COALESCE(:like_v, '')) THEN 1
+                         ELSE 2 END,
                     CASE WHEN LOWER(COALESCE(cf.khasra_no, '')) = LOWER(COALESCE(:exact_k, '')) THEN 0 ELSE 1 END,
-                    CASE WHEN LOWER(cf.village) = LOWER(COALESCE(:exact_v, '')) THEN 0 ELSE 1 END,
                     cf.field_id
                 LIMIT 1
                 """
@@ -251,6 +261,7 @@ async def get_cadastral_field_report(
                 **params,
                 "exact_k": khasra.strip() if khasra else None,
                 "exact_v": village.strip() if village else None,
+                "like_v": f"%{village.strip()}%" if village else None,
             },
         )
     ).mappings().first()

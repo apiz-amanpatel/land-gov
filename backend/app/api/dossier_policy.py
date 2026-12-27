@@ -506,16 +506,20 @@ async def compare_corridors(
                 await db.execute(
                     text(
                         """
+                        WITH route_geom AS (
+                            SELECT ST_SetSRID(ST_GeomFromGeoJSON(:g), 4326) AS g
+                        ),
+                        buf AS (
+                            SELECT ST_Buffer(g::geography, :buf)::geometry AS g
+                            FROM route_geom
+                        )
                         SELECT
                             COUNT(*) AS affected_parcels,
                             COALESCE(SUM(cf.area_ha), 0) AS total_area_ha,
                             COALESCE(SUM(CASE WHEN cf.pressure IS NOT NULL THEN cf.area_ha ELSE 0 END), 0) AS farmland_ha
                         FROM cadastral_fields cf
-                        WHERE ST_DWithin(
-                            cf.geometry::geography,
-                            ST_SetSRID(ST_GeomFromGeoJSON(:g), 4326)::geography,
-                            :buf
-                        )
+                        CROSS JOIN buf
+                        WHERE ST_Intersects(cf.geometry, buf.g)
                         """
                     ),
                     {"g": line_geojson, "buf": payload.buffer_width_m},
@@ -528,14 +532,18 @@ async def compare_corridors(
                         await db.execute(
                             text(
                                 """
+                                WITH route_geom AS (
+                                    SELECT ST_SetSRID(ST_GeomFromGeoJSON(:g), 4326) AS g
+                                ),
+                                buf AS (
+                                    SELECT ST_Buffer(g::geography, :buf)::geometry AS g
+                                    FROM route_geom
+                                )
                                 SELECT COUNT(DISTINCT cf.ulpin)
                                 FROM cadastral_fields cf
                                 JOIN field_court_cases fcc ON fcc.ulpin = cf.ulpin AND UPPER(fcc.status) = 'PENDING'
-                                WHERE ST_DWithin(
-                                    cf.geometry::geography,
-                                    ST_SetSRID(ST_GeomFromGeoJSON(:g), 4326)::geography,
-                                    :buf
-                                )
+                                CROSS JOIN buf
+                                WHERE ST_Intersects(cf.geometry, buf.g)
                                 """
                             ),
                             {"g": line_geojson, "buf": payload.buffer_width_m},

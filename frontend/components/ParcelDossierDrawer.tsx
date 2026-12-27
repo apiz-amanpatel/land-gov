@@ -430,7 +430,7 @@ export default function ParcelDossierDrawer({
               </h3>
               {dossier.climate_recent.length === 0 ? (
                 <p className="text-slate-500 dark:text-slate-400">
-                  Not synced yet. Trigger Open-Meteo sync from /data-hub.
+                  Climate observations not synced yet.
                 </p>
               ) : (
                 <ul className="space-y-1 text-[11px]">
