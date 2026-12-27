@@ -32,10 +32,10 @@ function SearchWorkspace() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">
+        <h1 className="text-xl font-bold text-slate-900 dark:text-white">
           Legal &amp; Policy Hybrid Search
         </h1>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-500 dark:text-slate-400">
           Combines pgvector cosine similarity and BM25Okapi via Reciprocal Rank
           Fusion.
         </p>
@@ -47,7 +47,7 @@ function SearchWorkspace() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search statutes, e.g. social impact assessment..."
-          className="flex-1 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm"
+          className="flex-1 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
         />
         <button
           type="submit"

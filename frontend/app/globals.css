@@ -1,6 +1,85 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-surface: #f8fafc;
+  --bg-card: #ffffff;
+  --bg-elevated: #f1f5f9;
+  --border-subtle: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-muted: #475569;
+  --accent: #2563eb;
+}
+
+.dark {
+  --bg-surface: #020617;
+  --bg-card: #0f172a;
+  --bg-elevated: #1e293b;
+  --border-subtle: #334155;
+  --text-primary: #f1f5f9;
+  --text-muted: #94a3b8;
+  --accent: #3b82f6;
+}
+
 body {
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+/* Shared input & select contrast in dark mode */
+.dark input,
+.dark select,
+.dark textarea {
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: var(--text-muted);
+}
+
+/* MapLibre controls & popups dark mode */
+.dark .maplibregl-ctrl-group {
+  background-color: #0f172a !important;
+  border: 1px solid #334155 !important;
+}
+
+.dark .maplibregl-ctrl-group button {
+  color: #f1f5f9 !important;
+}
+
+.dark .maplibregl-ctrl-group button:hover {
+  background-color: #1e293b !important;
+}
+
+.dark .maplibregl-ctrl-attrib {
+  background-color: rgba(15, 23, 42, 0.85) !important;
+  color: #cbd5e1 !important;
+}
+
+.dark .maplibregl-ctrl-attrib a {
+  color: #93c5fd !important;
+}
+
+.dark .maplibregl-popup-content {
+  background-color: #0f172a !important;
+  color: #f1f5f9 !important;
+  border: 1px solid #334155;
+}
+
+/* Recharts tooltip & text dark mode */
+.dark .recharts-default-tooltip {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+.dark .recharts-cartesian-axis-tick-value,
+.dark .recharts-legend-item-text {
+  fill: #cbd5e1 !important;
+  color: #cbd5e1 !important;
 }

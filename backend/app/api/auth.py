@@ -71,13 +71,16 @@ async def register(
             detail="Email already registered",
         )
 
+    requested_role = payload.requested_role or "PUBLIC"
     user = User(
         email=email_norm,
         full_name=payload.full_name.strip(),
         password_hash=hash_password(payload.password),
         role="PUBLIC",
         is_admin=False,
-        is_active=True,
+        is_active=False,
+        approval_status="PENDING",
+        requested_role=requested_role,
     )
     db.add(user)
     await db.flush()
@@ -87,7 +90,12 @@ async def register(
         user_id=user.user_id,
         entity="users",
         entity_id=str(user.user_id),
-        details={"email": user.email, "role": user.role},
+        details={
+            "email": user.email,
+            "role": user.role,
+            "requested_role": requested_role,
+            "approval_status": "PENDING",
+        },
     )
     await db.commit()
     await db.refresh(user)
@@ -108,7 +116,7 @@ async def login(
     result = await db.execute(select(User).where(User.email == email_norm))
     user = result.scalar_one_or_none()
 
-    if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
+    if user is None or not verify_password(payload.password, user.password_hash):
         _record_failed_login(client_ip, email_norm)
         await log_audit(
             db,
@@ -122,6 +130,22 @@ async def login(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
+        )
+
+    if user.approval_status == "PENDING":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is pending administrator approval.",
+        )
+    if user.approval_status == "REJECTED":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account registration was rejected by an administrator.",
+        )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is deactivated.",
         )
 
     token = create_access_token(user.user_id, user.role)

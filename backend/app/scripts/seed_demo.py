@@ -1,9 +1,10 @@
-"""Idempotent demo data seeder for team review.
+"""Idempotent demo data seeder for local development and team review.
 
 Adds 15 additional mock parcels around Rau, Indore (keeping the original 3
-parcels A, B, C untouched so DHI=1.898 remains intact), court cases,
-5 indexed policy/legal summary documents, 3 datasets, 3 collaborative
-workspaces, and 2 completed simulation runs.
+parcels A, B, C untouched so DHI=1.898 remains intact), mock court cases,
+5 indexed educational/policy summary documents (explicitly labeled as summaries,
+not official statutory text), 3 mock datasets, 3 collaborative workspaces,
+and 2 completed simulation runs.
 
 Usage:
     docker compose exec backend python -m app.scripts.seed_demo
@@ -23,7 +24,6 @@ from app.services.embeddings import embed_texts
 from app.services.storage import compute_sha256
 
 EXTRA_PARCELS = [
-    # (ulpin, label, village, survey, land_use, area, owners, verified, dispute, ndvi, dist_km, circle_var, canal, lon, lat, dx, dy)
     ("23000000000004", "D", "Rau (mock)", "103/1", "AGRICULTURAL", 1.8, 3, True, True, 0.28, 1.2, 32.0, 0.3, 75.8000, 22.6416, 0.0012, 0.0011),
     ("23000000000005", "E", "Rau (mock)", "103/2", "PERI_URBAN", 0.9, 5, False, True, 0.35, 0.8, 45.0, 0.1, 75.8015, 22.6416, 0.0010, 0.0010),
     ("23000000000006", "F", "Rau (mock)", "104/1", "RESIDENTIAL", 0.6, 2, True, False, 0.42, 0.5, 55.0, 0.0, 75.8030, 22.6416, 0.0011, 0.0010),
@@ -56,70 +56,83 @@ EXTRA_CASES = [
 
 DEMO_DOCUMENTS = [
     (
-        "RFCTLARR Act 2013 — Social Impact Assessment & Consent (Demo Brief)",
-        "LEGAL_ACT",
-        True,
-        """Section 4 Preparation of Social Impact Assessment study.
-Whenever the appropriate Government intends to acquire land for a public purpose, it shall consult the concerned Panchayat, Municipality, or Municipal Corporation at village or ward level and carry out a Social Impact Assessment (SIA) study in consultation with them. The SIA study evaluates whether the proposed acquisition serves a public purpose, estimates affected families and displaced households, and assesses impacts on public properties, livelihoods, and common property resources.
-
-Section 2 Consent of Affected Families.
-For Public-Private Partnership (PPP) projects, prior consent of at least 70 percent of affected families is required. For private company acquisitions for public purpose, prior consent of at least 80 percent of affected families is mandatory before proceeding with land acquisition.
-
-Section 31 Rehabilitation and Resettlement Award by Collector.
-The Collector shall pass a Rehabilitation and Resettlement Award for each affected family in terms of the entitlements provided in the Second Schedule, including housing, land-for-land or annuity options, and subsistence grants.
-
-Section 101 Return of Unutilised Land.
-When any land acquired under this Act remains unutilised for a period of five years from the date of taking over possession, the same shall be returned to the original owner or owners or their legal heirs, or to the Land Bank of the appropriate Government.""",
-    ),
-    (
-        "DILRMP & Bhu-Aadhaar (ULPIN) Cadastral Verification Guidelines",
+        "Summary of RFCTLARR Act 2013 — SIA, Consent & R&R (Not Official Statutory Text)",
         "POLICY_BRIEF",
         True,
-        """Section 1 Unique Land Parcel Identification Number (ULPIN).
-Bhu-Aadhaar or ULPIN is a 14-digit alpha-numeric unique identifier generated for every land parcel based on the longitude and latitude coordinates of its polygon vertices. It follows Electronic Commerce Code Management Association (ECCMA) standards and Open Geospatial Consortium (OGC) geometry norms.
+        """Summary Note: This document is a plain-language educational summary of key themes in the RFCTLARR Act, 2013, for prototype demonstration only. It is not official statutory text; ingest the official Gazette PDF for authoritative legal citations.
 
-Section 2 Cadastral Verification and Boundary Integrity.
-Geo-referenced cadastral maps (BhuNaksha) must be reconciled with textual Record of Rights (RoR / Jamabandi) databases. Unverified boundaries carry elevated dispute risk during highway and industrial corridor acquisition. Parcels must be stored in EPSG:4326 with validated non-self-intersecting polygon topology.""",
+Section 4 (Summary) — Social Impact Assessment (SIA).
+Before acquiring land for a public purpose, the appropriate government is expected to consult local self-government bodies (Panchayat or Municipality) and conduct a Social Impact Assessment study examining public purpose, affected households, and impacts on livelihoods and common property resources.
+
+Section 2 (Summary) — Prior Consent Provisions.
+The Act introduces consent requirements for affected families in Public-Private Partnership (PPP) projects and private company acquisitions for public purpose before land acquisition proceeds.
+
+Section 31 (Summary) — Rehabilitation and Resettlement Award.
+The Collector issues a Rehabilitation and Resettlement (R&R) Award detailing entitlements for affected families in accordance with the Act's schedules.
+
+Section 101 (Summary) — Return of Unutilised Land.
+The Act includes provisions addressing the return of acquired land if it remains unutilised for the statutory period after taking possession.""",
     ),
     (
-        "Peri-Urban Agricultural Land Diversion Policy Brief — Indore Corridor",
-        "RESEARCH_PAPER",
+        "DILRMP & Bhu-Aadhaar (ULPIN) Cadastral Standards (Summary)",
+        "POLICY_BRIEF",
         True,
-        """Section 1 Drivers of Agricultural-to-Urban Diversion.
-Empirical analysis of peri-urban corridors around Indore indicates that agricultural parcels within 2 km of national or state highway alignments experience rapid land-use conversion when circle-rate variance exceeds 25 percent and satellite NDVI shows sustained vegetation degradation over 36 months.
+        """Summary Note: Educational overview of cadastral data standards used in this prototype.
 
-Section 2 Protective Role of Canal Irrigation.
-Parcels with functional canal irrigation access demonstrate significantly lower diversion probability, preserving multi-crop agricultural productivity and food security. Policy interventions should prioritize buffer zoning around irrigated agricultural belts.""",
+Section 1 — Unique Land Parcel Identification Number (ULPIN).
+ULPIN (Bhu-Aadhaar) is a 14-character unique identifier assigned to land parcels based on geo-referenced polygon coordinates to link spatial cadastral maps with textual Record of Rights (RoR) entries.
+
+Section 2 — Topology & CRS Validation.
+In this platform, parcel geometries are stored in WGS 84 (EPSG:4326) and validated with PostGIS to prevent self-intersecting polygons or overlapping boundaries.""",
     ),
     (
-        "Madhya Pradesh Revenue Court & Litigation Risk Assessment Note",
-        "CASE_LAW",
+        "Agricultural Diversion Model (Eq. 3.1) — Methodology Note (Prototype)",
+        "POLICY_BRIEF",
+        True,
+        """Summary Note: Technical documentation of the prototype's Equation 3.1 simulation model.
+
+Section 1 — Model Inputs.
+The Agricultural-to-Urban Land Diversion Probability model combines four parcel-level indicators: multi-year NDVI vegetation change, distance to nearest major infrastructure corridor, circle-rate variance, and canal irrigation access.
+
+Section 2 — Advisory Interpretation.
+Default coefficients are illustrative prototype parameters intended for scenario testing and sensitivity analysis, not empirically calibrated forecasts.""",
+    ),
+    (
+        "Dispute Hazard Index (Eq. 3.2) — Internal Methodology Note (Prototype)",
+        "POLICY_BRIEF",
         False,
-        """Section 1 Litigation Density and Project Delays.
-Internal revenue court analysis across Indore district shows that parcels with multiple co-owners (fragmented tenure) and pending partition or title suits in RCCMS account for over 60 percent of infrastructure land acquisition delays. Pre-acquisition Dispute Hazard Index (DHI) screening enables planners to identify high-litigation clusters before issuing Section 11 preliminary notifications.""",
+        """Summary Note: Internal documentation of the prototype's Equation 3.2 Dispute Hazard Index (DHI).
+
+Section 1 — Risk Factors.
+DHI aggregates three weighted components per parcel: pending litigation density (pending court cases divided by parcel area), an unverified cadastral boundary indicator, and ownership fragmentation measured as ln(1 + owner_count).
+
+Section 2 — Role-Based Access.
+Detailed court case numbers are restricted to authorized government officials and policymakers; aggregate indicators are shown to researchers and hidden from public users.""",
     ),
     (
-        "Responsible AI & Data Governance Protocol for Land DSS",
+        "Responsible AI & Data Governance Protocol (Prototype)",
         "POLICY_BRIEF",
         True,
-        """Section 1 Advisory Decision Support Mandate.
-All predictive scores generated by the Agricultural Diversion Probability model and the Dispute Hazard Index (DHI) are advisory estimates for evidence-based policy evaluation. They do not constitute executive or judicial determinations and require human-in-the-loop review and domain validation.
+        """Summary Note: Governance guidelines implemented in the prototype.
 
-Section 2 Privacy and PII Anonymization.
-Before ingesting administrative or court documents into research sandboxes, personal identifiers including citizen ID numbers, mobile numbers, email addresses, and personal names are redacted in compliance with data protection standards.""",
+Section 1 — Advisory Decision Support Mandate.
+All simulation scores generated by this platform are advisory estimates to support evidence-based policy evaluation. They do not constitute executive or judicial determinations and require human-in-the-loop review.
+
+Section 2 — Privacy & PII Redaction.
+Documents uploaded to the search index pass through automated regex-based redaction for phone numbers, email addresses, and sensitive personal identifiers prior to chunking and embedding.""",
     ),
 ]
 
 DEMO_DATASETS = [
     ("Indore Rau Cadastral Polygons (Mock)", "MP BhuNaksha (Mock)", "GeoJSON", "datasets/indore_rau_parcels.geojson", b"mock-geojson-indore-rau-v1"),
-    ("Sentinel-2 NDVI 36-Month Composite", "ISRO Bhuvan (Mock)", "GeoTIFF", "datasets/indore_ndvi_2023_2026.tif", b"mock-geotiff-ndvi-indore-v1"),
-    ("RCCMS Pending Litigation Extract", "e-Courts / RCCMS (Mock)", "CSV", "datasets/rccms_indore_cases.csv", b"ulpin,case_number,status\n23000000000001,MOCK/2024/001,PENDING\n"),
+    ("Sentinel-2 NDVI 36-Month Composite (Mock)", "ISRO Bhuvan (Mock)", "GeoTIFF", "datasets/indore_ndvi_2023_2026.tif", b"mock-geotiff-ndvi-indore-v1"),
+    ("RCCMS Pending Litigation Extract (Mock)", "e-Courts / RCCMS (Mock)", "CSV", "datasets/rccms_indore_cases.csv", b"ulpin,case_number,status\n23000000000001,MOCK/2024/001,PENDING\n"),
 ]
 
 DEMO_WORKSPACES = [
-    ("Indore Bypass Corridor Acquisition Study", "Evaluating Dispute Hazard Index (DHI) and litigation hotspots along the Rau–Indore peri-urban corridor."),
-    ("Peri-Urban Agricultural Diversion Audit", "Tracking 36-month NDVI degradation, circle-rate shifts, and highway proximity impacts on farmland."),
-    ("RFCTLARR 2013 Compliance & SIA Sandbox", "Cross-referencing statutory SIA and consent clauses with district-level parcel records."),
+    ("Indore Bypass Corridor Acquisition Study (Mock)", "Evaluating Dispute Hazard Index (DHI) and litigation hotspots along the Rau-Indore peri-urban corridor."),
+    ("Peri-Urban Agricultural Diversion Audit (Mock)", "Exploring NDVI trends, circle-rate shifts, and infrastructure proximity on mock farmland parcels."),
+    ("RFCTLARR 2013 Compliance & SIA Sandbox (Mock)", "Cross-referencing summary SIA notes with district-level mock parcel records."),
 ]
 
 
@@ -208,7 +221,7 @@ def seed() -> None:
                 title=title,
                 doc_type=doc_type,
                 is_public=is_public,
-                doc_metadata={"seeded": True, "embedding_model": model_name},
+                doc_metadata={"seeded": True, "is_summary": True, "embedding_model": model_name},
                 uploaded_by=res_id,
             )
             db.add(doc)
@@ -337,7 +350,7 @@ def seed() -> None:
         db.commit()
         print(
             f"Demo seed complete: +{parcels_added} parcels, +{cases_added} court cases, "
-            f"+{docs_added} documents, +{datasets_added} datasets, "
+            f"+{docs_added} summary documents, +{datasets_added} datasets, "
             f"+{ws_added} workspaces, +{runs_added} simulation runs."
         )
 

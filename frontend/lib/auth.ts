@@ -19,6 +19,8 @@ export function clearAuth(): void {
   window.sessionStorage.removeItem(USER_KEY);
 }
 
+export const clearToken = clearAuth;
+
 export function getStoredUser(): UserProfile | null {
   if (typeof window === "undefined") return null;
   const raw = window.sessionStorage.getItem(USER_KEY);

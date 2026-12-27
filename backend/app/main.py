@@ -2,20 +2,36 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.admin import router as admin_router
+from app.api.analytics import router as analytics_router
+from app.api.assistant import router as assistant_router
 from app.api.auth import router as auth_router
+from app.api.cadastral_import import router as cadastral_import_router
 from app.api.dashboard import router as dashboard_router
+from app.api.data_hub import router as data_hub_router
 from app.api.datasets import router as datasets_router
 from app.api.documents import router as documents_router
+from app.api.dossier_policy import router as dossier_policy_router
 from app.api.health import router as health_router
+from app.api.innovation import router as innovation_router
+from app.api.layers import router as layers_router
+from app.api.notifications import router as notifications_router
 from app.api.parcels import router as parcels_router
+from app.api.parcels_history import router as parcels_history_router
+from app.api.platform_apis import router as platform_apis_router
+from app.api.proximity import router as proximity_router
+from app.api.reports import router as reports_router
+from app.api.scenarios import router as scenarios_router
 from app.api.search import router as search_router
 from app.api.simulations import router as simulations_router
+from app.api.spatial import router as spatial_router
+from app.api.spatial_io import router as spatial_io_router
+from app.api.workspace_comments import router as workspace_comments_router
 from app.api.workspaces import router as workspaces_router
 from app.core.config import settings
 
 app = FastAPI(
-    title="National Digital Platform for Land Governance API",
-    version="0.7.0",
+    title="National Digital Platform for Land Governance API (Indore District)",
+    version="1.8.0",
 )
 
 app.add_middleware(
@@ -40,10 +56,26 @@ async def add_security_headers(request: Request, call_next) -> Response:
 app.include_router(health_router)
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
-app.include_router(parcels_router, prefix="/api/v1")
-app.include_router(simulations_router, prefix="/api/v1")
-app.include_router(documents_router, prefix="/api/v1")
-app.include_router(datasets_router, prefix="/api/v1")
-app.include_router(search_router, prefix="/api/v1")
+app.include_router(analytics_router, prefix="/api/v1")
+app.include_router(assistant_router, prefix="/api/v1")
+app.include_router(cadastral_import_router, prefix="/api/v1")
 app.include_router(dashboard_router, prefix="/api/v1")
+app.include_router(data_hub_router, prefix="/api/v1")
+app.include_router(datasets_router, prefix="/api/v1")
+app.include_router(documents_router, prefix="/api/v1")
+app.include_router(dossier_policy_router, prefix="/api/v1")
+app.include_router(innovation_router, prefix="/api/v1")
+app.include_router(layers_router, prefix="/api/v1")
+app.include_router(notifications_router, prefix="/api/v1")
+app.include_router(parcels_router, prefix="/api/v1")
+app.include_router(parcels_history_router, prefix="/api/v1")
+app.include_router(platform_apis_router, prefix="/api/v1")
+app.include_router(proximity_router, prefix="/api/v1")
+app.include_router(reports_router, prefix="/api/v1")
+app.include_router(scenarios_router, prefix="/api/v1")
+app.include_router(search_router, prefix="/api/v1")
+app.include_router(simulations_router, prefix="/api/v1")
+app.include_router(spatial_router, prefix="/api/v1")
+app.include_router(spatial_io_router, prefix="/api/v1")
+app.include_router(workspace_comments_router, prefix="/api/v1")
 app.include_router(workspaces_router, prefix="/api/v1")

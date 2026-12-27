@@ -128,17 +128,19 @@ export default function SimulationPanel({ selectedUlpins }: SimulationPanelProps
   }
 
   return (
-    <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold text-slate-900">
+    <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div className="space-y-2">
+        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
           Policy Simulation
         </h2>
-        <div className="flex gap-1 rounded bg-slate-100 p-1 text-xs">
+        <div className="grid grid-cols-2 gap-1 rounded bg-slate-100 p-1 text-xs dark:bg-slate-800">
           <button
             type="button"
             onClick={() => setModel("DHI")}
-            className={`rounded px-2.5 py-1 font-medium ${
-              model === "DHI" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
+            className={`rounded px-2.5 py-1 font-medium transition-colors ${
+              model === "DHI"
+                ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white"
+                : "text-slate-600 dark:text-slate-400"
             }`}
           >
             DHI (Eq 3.2)
@@ -146,10 +148,10 @@ export default function SimulationPanel({ selectedUlpins }: SimulationPanelProps
           <button
             type="button"
             onClick={() => setModel("DIVERSION")}
-            className={`rounded px-2.5 py-1 font-medium ${
+            className={`rounded px-2.5 py-1 font-medium transition-colors ${
               model === "DIVERSION"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600"
+                ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white"
+                : "text-slate-600 dark:text-slate-400"
             }`}
           >
             Diversion (Eq 3.1)
@@ -157,12 +159,12 @@ export default function SimulationPanel({ selectedUlpins }: SimulationPanelProps
         </div>
       </div>
 
-      <div className="text-xs text-slate-600">
+      <div className="text-xs text-slate-600 dark:text-slate-300">
         Selected parcels: <strong>{selectedUlpins.length}</strong>
       </div>
 
       {model === "DHI" ? (
-        <div className="space-y-3 text-xs">
+        <div className="space-y-3 text-xs text-slate-700 dark:text-slate-200">
           <label className="block">
             <div className="flex justify-between">
               <span>w1 (Litigation)</span>
@@ -193,13 +195,13 @@ export default function SimulationPanel({ selectedUlpins }: SimulationPanelProps
               className="w-full"
             />
           </label>
-          <div className="flex justify-between text-slate-500">
+          <div className="flex justify-between text-slate-500 dark:text-slate-400">
             <span>w3 (Fragmentation = 1 - w1 - w2)</span>
             <span>{w3.toFixed(2)}</span>
           </div>
         </div>
       ) : (
-        <div className="space-y-2 text-xs">
+        <div className="space-y-2 text-xs text-slate-700 dark:text-slate-200">
           {[
             { label: "b0 (Intercept)", val: b0, set: setB0, min: -5, max: 5, step: 0.1 },
             { label: "b1 (NDVI)", val: b1, set: setB1, min: 0, max: 6, step: 0.1 },
@@ -227,7 +229,7 @@ export default function SimulationPanel({ selectedUlpins }: SimulationPanelProps
       )}
 
       {error && (
-        <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700">
+        <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300">
           {error}
         </div>
       )}

@@ -24,6 +24,10 @@ class User(Base):
             "role IN ('PUBLIC', 'RESEARCHER', 'POLICYMAKER', 'GOVT_OFFICIAL', 'INSTITUTE', 'INDUSTRY_EXPERT')",
             name="users_role_check",
         ),
+        CheckConstraint(
+            "approval_status IN ('PENDING', 'APPROVED', 'REJECTED')",
+            name="users_approval_status_check",
+        ),
     )
 
     user_id: Mapped[UUID] = mapped_column(
@@ -41,6 +45,10 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("true")
     )
+    approval_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default=text("'APPROVED'")
+    )
+    requested_role: Mapped[str | None] = mapped_column(String(20), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
