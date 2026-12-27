@@ -8,6 +8,8 @@ from functools import lru_cache
 import joblib
 import numpy as np
 import pandas as pd
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -142,16 +144,16 @@ class SurvivalPredictRequest(BaseModel):
 async def get_model_registry():
     """Return status cards for every trained ML model & companion rule-based index."""
     card_files = [
-        ("survival_coxph", "survival_latest_card.json"),
-        ("survival_hgb_discrete", "survival_hgb_card.json"),
-        ("survival_followup", "survival_followup_card.json"),
-        ("outcome_screening", "outcome_screening_card.json"),
+        ("audited_proposal_check", "ml_models/model_cards.json"),
+        ("survival_coxph_leakfree", "survival_latest_card.json"),
+        ("outcome_screening_leakfree", "outcome_screening_card.json"),
         ("anomaly_detector", "anomaly_detector_card.json"),
         ("indore_climate", "indore_climate_card.json"),
     ]
     models = []
+    app_dir = Path(__file__).resolve().parents[1]
     for key, fname in card_files:
-        p = MODEL_DIR / fname
+        p = (app_dir / fname) if fname.startswith("ml_models/") else (MODEL_DIR / fname)
         if p.exists():
             models.append({"model_key": key, "available": True, "card": json.loads(p.read_text(encoding="utf-8"))})
         else:

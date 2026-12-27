@@ -83,6 +83,7 @@ const ANALYST_ITEMS: NavItem[] = [
   { href: "/analytics", en: "Analytics", hi: "विश्लेषण", icon: LineChart },
   { href: "/simulations", en: "Simulations", hi: "सिमुलेशन", icon: Sliders },
   { href: "/models", en: "ML Models", hi: "ML मॉडल", icon: Brain },
+  { href: "/models/audited", en: "Proposal Check", hi: "प्रस्ताव जाँच", icon: Brain },
   { href: "/tools/analyze", en: "Analysis Tools", hi: "डेटा विश्लेषण", icon: BarChart3 },
   { href: "/data-hub", en: "Data Hub", hi: "डेटा हब", icon: Database },
   { href: "/workspaces", en: "Workspaces", hi: "कार्यसमूह", icon: FolderKanban },

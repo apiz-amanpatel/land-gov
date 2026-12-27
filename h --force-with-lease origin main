@@ -1,0 +1,9 @@
+* [33m62d8d6a[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m Fix GIS draw tools, Indore policy sandbox, ML sector resolver, Gemini/data.gov.in sync & library reader
+[31m|[m * [33m8d9e837[m[33m ([m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m Merge audited leak-free Proposal Check models, retrain older models leak-free, load real Rau OSM boundary, add Render/Vercel configs, and update report
+[31m|[m[31m/[m  
+* [33mad3e878[m Add audited All-India 6-model ML suite, ENSO climate model, /models UI tabs, and retrain workflow
+* [33m7f27f29[m Complete Phases A-F upgrade, UI polish, Hindi i18n, and interactive guided tour
+* [33ma488ef0[m phase 0 to 8
+* [33m9fed54d[m Complete Phases 0-8 upgrade: Indore GIS, Data Hub, AI Assistant, Analytics, Innovation, RBAC, API Keys & OGC
+* [33m6cdec99[m Complete prototype phases 1-8 with demo data and dashboard charts
+* [33m270e9a6[m Remove duplicate Drive sync files

@@ -11,7 +11,7 @@ Rules:
 import csv
 import os
 import sys
-from datetime import date, datetime, timezone
+from datetime import date
 from pathlib import Path
 
 import psycopg
@@ -71,7 +71,8 @@ def import_parivesh_csv(csv_path: str) -> None:
     if not path.exists():
         raise FileNotFoundError(f"PARIVESH CSV not found: {path}")
 
-    snapshot_date = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).date()
+    with path.open("r", encoding="utf-8-sig", newline="") as f:  # newest application, not file copy time
+        snapshot_date = max(d for r in csv.DictReader(f) if (d := _parse_date(r.get("Application Date"))))
     rows_to_insert: list[tuple] = []
     seen_ids: set[str] = set()
 

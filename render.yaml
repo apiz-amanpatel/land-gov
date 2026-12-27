@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: land-gov-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SYNC_DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: land-gov-redis
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: EMBEDDING_PROVIDER
+        value: hash
+
+  - type: redis
+    name: land-gov-redis
+    plan: free
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: []

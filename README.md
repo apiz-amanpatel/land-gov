@@ -117,6 +117,40 @@ docker compose exec -T backend pytest -p no:cacheprovider /srv/tests/unit /srv/t
 cd frontend && npm run build
 ```
 
+## Audited Leak-Free Models & Limits (`ml/`, `backend/app/ml_models/`, `backend/models/`)
+
+All decision-support models use public **PARIVESH** records (MoEFCC via `planemad/india-environmental-approvals`, **ODbL 1.0**, `157,067` proposals across 36 states/UTs, snapshot `2026-10-21`), **Open-Meteo ERA5** (`1991–2025`, `12,784` daily Indore rows, **CC-BY-4.0**), and **NOAA PSL ONI/Niño 3.4** indices.
+
+### Leakage Audit & Remediation
+- **Excluded as leaking the outcome:** `Category`, `Project Category`, `Project Category (Code)`, `Organization Legal Status`, and `form_type` (their fill rates depend on post-filing stage/outcome).
+- **Removed leaky artifacts:** `survival_hgb_latest.joblib` and `survival_followup.joblib` were deleted. Older `survival_latest.joblib` and `outcome_screening.joblib` were retrained strictly without the 5 leaking fields.
+- **Served on `/models/audited` (Proposal Check):**
+  - **Approval within 180 days:** ML AUC `0.757` vs **historical state+sector rate `0.764`** → serves **historical rate**
+  - **Approval within 365 days:** ML AUC `0.748` vs **historical state+sector rate `0.782`** → serves **historical rate**
+  - **Rejection or return risk:** ML AUC **`0.790`** vs baseline `0.754` (MP only `0.682`, rare-class AP `0.223` vs `6.8%` prevalence) → serves **model as advisory review flag**
+  - **Sector auto-tagger (from description):** accuracy **`0.94`** (majority guess `0.57`), macro-F1 `0.46` → serves **text classifier as suggestion**
+- **Retrained leak-free diagnostic models (`backend/models/`):**
+  - **CoxPH Survival (leak-free):** C-index **`0.6369`** vs State-KM `0.6027` / Global KM `0.5000` (`180d err: 10.64%`, `365d err: 2.30%`)
+  - **Rejection Screening (leak-free tabular):** Log-loss **`0.2123`** vs constant `0.2499`; PR-AUC `0.2479` (`3.63×` lift)
+  - **Unit-Error Anomaly Detector:** Rules (`cost > 1e7` lakhs, `land > 5e5` ha) + `IsolationForest` (`157,067` rows)
+  - **Indore Climate + ENSO Anomaly Model:** Unseen `2019–2025` test years beat `1991–2018` monthly climatology on water balance (MAE **`48.11 mm`** vs `49.46 mm`, R² `0.7838`) and rainfall (MAE **`37.79 mm`** vs `38.66 mm`, RMSE `73.79 mm`).
+- **Known limits:**
+  - Approval rates rose over time (2022–2026), so past rates and models tend to under-predict recent filings.
+  - Environmental approval does **not** mean construction has started or finished.
+  - **DHI (Eq. 3.2)** and **Agricultural Diversion (Eq. 3.1)** stay rule-based formulas: there are no labelled Indore court-case or diversion outcome datasets.
+
+## Real Village Boundary Loaded
+
+- **Rau (`osm_id=16636170`, 116 vertices, `ODbL 1.0`)** imported into `spatial_layers` (`VILLAGE_BOUNDARY`, `is_mock = FALSE`) via `python -m app.scripts.import_real_village` from [rau_osm_boundary.geojson](db/seed/rau_osm_boundary.geojson).
+- This is a real administrative boundary from OpenStreetMap — **not** an official MP Bhulekh khasra parcel map. The 18 `Rau (mock)` parcels (`A`–`R`) remain explicitly tagged `DEMO` so `db/dhi_check.sql` stays **`1.898`**.
+
+## Deploying on Render (Backend) & Vercel (Frontend)
+
+1. **Database (PostGIS + pgvector):** Provision a PostgreSQL 16 database with `postgis` and `vector` extensions (e.g., Neon, Supabase, or Render Postgres with extensions) and run `db/init.sql` + migrations `001`–`011`.
+2. **Backend API on Render:** Create a Blueprint from [`render.yaml`](render.yaml) (Docker build from `backend/Dockerfile` + free Redis). Set `DATABASE_URL`, `SYNC_DATABASE_URL`, and `CORS_ORIGINS` (your Vercel URL). `JWT_SECRET` auto-generates.
+3. **Frontend on Vercel:** Import the repository with Root Directory = **`frontend`** (uses [`frontend/vercel.json`](frontend/vercel.json)). Set `NEXT_PUBLIC_API_URL` to your Render API URL.
+4. **Before public launch:** Disable or rotate all `Demo@12345` demo accounts, keep `"academic prototype, not an official record"` notices visible, and verify `GET /health` + `GET /api/v1/models/audited/card`.
+
 ## Resetting the Database
 
 `db/init.sql` runs only when the `pgdata` volume is empty. To start fresh locally (erases local DB data):

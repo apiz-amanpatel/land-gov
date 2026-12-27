@@ -807,6 +807,80 @@ def predict_survival(payload: dict[str, Any]) -> dict[str, Any]:
     cph: CoxPHFitter = art["cph"]
     kmf: KaplanMeierFitter = art["kmf"]
     scaler: StandardScaler = art["scaler"]
+    top_maps = art["top_maps"]
+    feature_cols = art["feature_columns"]
+    keep_cols = art["keep_cols"]
+    # Handle leak-free artifact (no Category / Project Category / Org Legal Status / form_type!)
+    if art.get("leak_free"):
+        app_dt = pd.to_datetime(payload.get("application_date") or datetime.now(timezone.utc).date().isoformat(), errors="coerce", utc=True)
+        month = float(app_dt.month) if pd.notna(app_dt) else 6.0
+        land_val = max(0.0, min(LAND_MAX_HA, float(pd.to_numeric(payload.get("land_area_ha"), errors="coerce") or 0.0)))
+        cost_val = max(0.0, min(COST_MAX_LAKHS, float(pd.to_numeric(payload.get("cost_lakhs"), errors="coerce") or 0.0)))
+        forest_val = max(0.0, min(LAND_MAX_HA, float(pd.to_numeric(payload.get("forest_area_ha"), errors="coerce") or 0.0)))
+        state_val = str(payload.get("state") or "MADHYA PRADESH").strip().upper()
+        auth_val = str(payload.get("clearance_track") or ("FP" if forest_val > 0 else "SIA")).strip().upper()
+        if auth_val not in ("SIA", "IA", "FP"):
+            auth_val = "SIA"
+        row_lf = pd.DataFrame(
+            [
+                {
+                    "log_land": math.log1p(land_val),
+                    "log_cost": math.log1p(cost_val),
+                    "log_forest": math.log1p(forest_val),
+                    "app_month_sin": math.sin(2.0 * math.pi * month / 12.0),
+                    "app_month_cos": math.cos(2.0 * math.pi * month / 12.0),
+                    "violation_num": 1.0 if payload.get("violation_involved") else 0.0,
+                    "litigation_num": 1.0 if payload.get("litigation_pending") else 0.0,
+                    "state": state_val,
+                    "authority": auth_val,
+                    "sector": "FOREST" if auth_val == "FP" else str(payload.get("sector") or "OTHER").strip()[:20],
+                    "proposal_type": str(payload.get("proposal_type") or "New").strip(),
+                    "shape": str(payload.get("shape") or "Non - Linear").strip(),
+                }
+            ]
+        )
+        num_cols = ["log_land", "log_cost", "log_forest", "app_month_sin", "app_month_cos", "violation_num", "litigation_num"]
+        parts = [row_lf[num_cols].reset_index(drop=True)]
+        for c in ("state", "authority", "sector", "proposal_type", "shape"):
+            top_v = top_maps[c]
+            grp = row_lf[c].where(row_lf[c].isin(top_v), "Other")
+            parts.append(pd.get_dummies(grp, prefix=c, dtype=float).reset_index(drop=True))
+        X_raw = pd.concat(parts, axis=1).reindex(columns=feature_cols, fill_value=0.0)
+        X_scaled = pd.DataFrame(scaler.transform(X_raw[keep_cols]), columns=keep_cols)
+        sf = cph.predict_survival_function(X_scaled, times=[180, 365])
+        prob_180 = round(float(np.clip(1.0 - sf.loc[180].iloc[0], 0.0, 1.0)), 4)
+        prob_365 = round(float(np.clip(1.0 - sf.loc[365].iloc[0], 0.0, 1.0)), 4)
+        med_raw = cph.predict_median(X_scaled)
+        med = float(med_raw.iloc[0]) if hasattr(med_raw, "iloc") else float(med_raw)
+        median_days = None if (math.isinf(med) or math.isnan(med)) else int(round(med))
+        params, means = cph.params_, art["train_means"]
+        contribs = [
+            {"feature": col, "contribution_log_hazard": round(float(params[col]) * (float(X_scaled[col].iloc[0]) - float(means.get(col, 0.0))), 4)}
+            for col in keep_cols
+            if abs(float(params[col]) * (float(X_scaled[col].iloc[0]) - float(means.get(col, 0.0)))) >= 0.005
+        ]
+        contribs.sort(key=lambda c: abs(c["contribution_log_hazard"]), reverse=True)
+        dists = np.linalg.norm(art["ref_scaled"] - X_scaled.values[0], axis=1)
+        similar = [{**art["ref_meta"][int(i)], "distance": round(float(dists[int(i)]), 3)} for i in np.argsort(dists)[:5]]
+        return {
+            "model_version": art["version"],
+            "leak_free": True,
+            "prob_approved_180d": prob_180,
+            "prob_approved_365d": prob_365,
+            "baseline_km_180d": _km_approval_prob(kmf, 180),
+            "baseline_km_365d": _km_approval_prob(kmf, 365),
+            "state_km_180d": art.get("state_km_180", {}).get(state_val, _km_approval_prob(kmf, 180)),
+            "state_km_365d": art.get("state_km_365", {}).get(state_val, _km_approval_prob(kmf, 365)),
+            "median_days_estimate": median_days,
+            "beats_baseline": card["metrics"]["beats_baseline"],
+            "baseline_warning": card.get("baseline_warning"),
+            "shap_contributions": contribs[:8],
+            "similar_past_projects": similar,
+            "explanation_method": "Exact CoxPH Shapley additive log-hazard contributions (leak-free filing-time features only)",
+            "human_review_disclaimer": HUMAN_REVIEW_DISCLAIMER,
+        }
+
+    # Legacy fallback (pre-audit artifact format)
     medians = art["medians"]
     top_maps = art["top_maps"]
     feature_cols = art["feature_columns"]
