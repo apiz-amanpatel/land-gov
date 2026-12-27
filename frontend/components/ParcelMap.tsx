@@ -116,11 +116,11 @@ const BASEMAPS: Record<BasemapId, { label: string; style: StyleSpecification }> 
 };
 
 const LAND_USE_COLORS: Record<string, [number, number, number]> = {
-  AGRICULTURAL: [0, 158, 115],
-  PERI_URBAN: [230, 159, 0],
-  RESIDENTIAL: [86, 180, 233],
-  COMMERCIAL: [204, 121, 167],
-  FOREST_BUFFER: [34, 102, 68],
+  AGRICULTURAL: [74, 124, 89],
+  PERI_URBAN: [166, 138, 100],
+  RESIDENTIAL: [120, 130, 145],
+  COMMERCIAL: [138, 120, 125],
+  FOREST_BUFFER: [58, 95, 74],
 };
 
 function viridisRGBA(t: number, alpha: number): [number, number, number, number] {
@@ -135,7 +135,7 @@ export default function ParcelMap({
   data,
   layersData,
   visibleLayers,
-  layerOpacity = 0.72,
+  layerOpacity = 0.34,
   colorMetric = "dispute",
   extrude3D = false,
   selectedUlpins,
@@ -232,7 +232,7 @@ export default function ParcelMap({
           filled: true,
           extruded: extrude3D,
           wireframe: extrude3D,
-          lineWidthMinPixels: 1.5,
+          lineWidthMinPixels: 1,
           getElevation: (feature) => {
             if (!extrude3D) return 0;
             const props = feature.properties as ParcelFeature["properties"];
@@ -284,7 +284,7 @@ export default function ParcelMap({
             const props = feature.properties as ParcelFeature["properties"];
             return selectedSet.has(props.ulpin)
               ? [37, 99, 235, 255]
-              : [15, 23, 42, 200];
+              : [71, 85, 105, 175];
           },
           onClick: (info) => {
             const obj = info.object as ParcelFeature | undefined;

@@ -1,5 +1,9 @@
 "use client";
 
+import { useState } from "react";
+import { FileDown } from "lucide-react";
+import { API_BASE_URL } from "@/lib/api";
+import { getToken } from "@/lib/auth";
 import type { DHIResult, DiversionResult, SimulationRunOut } from "@/lib/types";
 
 interface ResultCardProps {
@@ -7,6 +11,36 @@ interface ResultCardProps {
 }
 
 export default function ResultCard({ run }: ResultCardProps) {
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+
+  const downloadPdf = async () => {
+    setDownloading(true);
+    setPdfError(null);
+    try {
+      const token = getToken();
+      const res = await fetch(`${API_BASE_URL}/api/v1/reports/pdf`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ run_id: run.run_id }),
+      });
+      if (!res.ok) throw new Error(`PDF export failed (${res.status})`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `landgov_run_${run.run_id.slice(0, 8)}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setPdfError(err instanceof Error ? err.message : "PDF export failed");
+    } finally {
+      setDownloading(false);
+    }
+  };
   if (run.status === "QUEUED" || run.status === "RUNNING") {
     return (
       <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-300">
@@ -72,9 +106,20 @@ export default function ResultCard({ run }: ResultCardProps) {
           ))}
         </div>
 
-        <p className="border-t border-slate-100 pt-2 text-xs italic text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          {res.disclaimer}
-        </p>
+        <div className="flex items-center justify-between border-t border-slate-100 pt-2 dark:border-slate-800">
+          <p className="text-xs italic text-slate-500 dark:text-slate-400">
+            {res.disclaimer}
+          </p>
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={downloadPdf}
+            className="ml-2 inline-flex shrink-0 items-center gap-1 rounded border border-slate-300 px-2 py-1 text-[11px] font-medium hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+          >
+            <FileDown className="h-3.5 w-3.5" /> {downloading ? "..." : "PDF"}
+          </button>
+        </div>
+        {pdfError && <p className="text-[11px] text-red-600">{pdfError}</p>}
       </div>
     );
   }
@@ -118,9 +163,20 @@ export default function ResultCard({ run }: ResultCardProps) {
         ))}
       </div>
 
-      <p className="border-t border-slate-100 pt-2 text-xs italic text-slate-500 dark:border-slate-800 dark:text-slate-400">
-        {divRes.disclaimer}
-      </p>
+      <div className="flex items-center justify-between border-t border-slate-100 pt-2 dark:border-slate-800">
+        <p className="text-xs italic text-slate-500 dark:text-slate-400">
+          {divRes.disclaimer}
+        </p>
+        <button
+          type="button"
+          disabled={downloading}
+          onClick={downloadPdf}
+          className="ml-2 inline-flex shrink-0 items-center gap-1 rounded border border-slate-300 px-2 py-1 text-[11px] font-medium hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+        >
+          <FileDown className="h-3.5 w-3.5" /> {downloading ? "..." : "PDF"}
+        </button>
+      </div>
+      {pdfError && <p className="text-[11px] text-red-600">{pdfError}</p>}
     </div>
   );
 }

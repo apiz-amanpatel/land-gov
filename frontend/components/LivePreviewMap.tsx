@@ -1,8 +1,10 @@
 "use client";
 
-import Map, { AttributionControl } from "react-map-gl/maplibre";
+import { useEffect, useRef } from "react";
+import Map, { AttributionControl, type MapRef } from "react-map-gl/maplibre";
 import type { StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { useLanguage } from "@/components/LanguageProvider";
 
 const PREVIEW_STYLE: StyleSpecification = {
   version: 8,
@@ -26,9 +28,31 @@ const PREVIEW_STYLE: StyleSpecification = {
 };
 
 export default function LivePreviewMap() {
+  const { t } = useLanguage();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<MapRef | null>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      mapRef.current?.resize();
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   return (
-    <div className="relative h-72 w-full overflow-hidden rounded-xl border border-slate-200 shadow-inner dark:border-slate-800 sm:h-80">
+    <div
+      ref={containerRef}
+      className="relative h-72 w-full overflow-hidden rounded-xl border border-slate-200 shadow-inner dark:border-slate-800 sm:h-80"
+    >
       <Map
+        ref={mapRef}
+        onLoad={() => {
+          mapRef.current?.resize();
+        }}
+        style={{ width: "100%", height: "100%" }}
         initialViewState={{
           longitude: 75.802,
           latitude: 22.641,
@@ -39,8 +63,8 @@ export default function LivePreviewMap() {
       >
         <AttributionControl position="bottom-right" compact={true} />
       </Map>
-      <div className="pointer-events-none absolute left-3 top-3 rounded-lg bg-white/95 px-2.5 py-1 text-xs font-medium text-slate-800 shadow dark:bg-slate-900/95 dark:text-slate-100">
-        Rau, Indore Corridor — Live MapLibre Preview
+      <div className="pointer-events-none absolute left-3 top-3 rounded-lg bg-white/95 px-2.5 py-1 text-xs font-medium text-slate-800 shadow dark:bg-[#1a1b1e]/95 dark:text-neutral-100">
+        {t("Rau, Indore Corridor — Live Map Preview", "राऊ, इंदौर कॉरिडोर — लाइव मानचित्र")}
       </div>
     </div>
   );

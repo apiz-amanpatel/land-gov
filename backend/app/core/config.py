@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     chat_model: str = ""
 
+    data_gov_in_api_key: str = ""
+    data_gov_in_resource_id: str = ""
+
     @field_validator("jwt_secret")
     @classmethod
     def validate_jwt_secret(cls, v: str) -> str:

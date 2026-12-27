@@ -3,28 +3,48 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg-surface: #f8fafc;
+  --bg-surface: #f5f6f7;
   --bg-card: #ffffff;
-  --bg-elevated: #f1f5f9;
-  --border-subtle: #e2e8f0;
-  --text-primary: #0f172a;
-  --text-muted: #475569;
-  --accent: #2563eb;
+  --bg-elevated: #eceef0;
+  --border-subtle: #dcdfe4;
+  --text-primary: #141517;
+  --text-muted: #52565e;
+  --accent: #1d4ed8;
 }
 
+/* Neutral black / charcoal dark mode — zero blue-navy tint */
 .dark {
-  --bg-surface: #020617;
-  --bg-card: #0f172a;
-  --bg-elevated: #1e293b;
-  --border-subtle: #334155;
-  --text-primary: #f1f5f9;
-  --text-muted: #94a3b8;
-  --accent: #3b82f6;
+  --bg-surface: #121315;
+  --bg-card: #1a1b1e;
+  --bg-elevated: #25272a;
+  --border-subtle: #323438;
+  --text-primary: #f2f3f5;
+  --text-muted: #9ca0a6;
+  --accent: #e4e6eb;
+
+  /* Remap Tailwind slate utilities in dark mode to pure neutral charcoal/black shades */
+  --color-slate-950: #121315;
+  --color-slate-900: #1a1b1e;
+  --color-slate-800: #25272a;
+  --color-slate-700: #323438;
+  --color-slate-600: #45484e;
+  --color-slate-500: #8a8f98;
+  --color-slate-400: #a2a7b0;
+  --color-slate-300: #c4c8cf;
+  --color-slate-200: #dee0e4;
+  --color-slate-100: #eceef0;
+
+  /* Keep tinted callout surfaces subtle & dark charcoal-aligned */
+  --color-blue-950: #1e2024;
+  --color-amber-950: #211d16;
+  --color-emerald-950: #152019;
+  --color-red-950: #241818;
 }
 
 body {
   background-color: var(--bg-surface);
   color: var(--text-primary);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   transition: background-color 150ms ease, color 150ms ease;
 }
 
@@ -44,42 +64,42 @@ body {
 
 /* MapLibre controls & popups dark mode */
 .dark .maplibregl-ctrl-group {
-  background-color: #0f172a !important;
-  border: 1px solid #334155 !important;
+  background-color: #1a1b1e !important;
+  border: 1px solid #323438 !important;
 }
 
 .dark .maplibregl-ctrl-group button {
-  color: #f1f5f9 !important;
+  color: #f2f3f5 !important;
 }
 
 .dark .maplibregl-ctrl-group button:hover {
-  background-color: #1e293b !important;
+  background-color: #25272a !important;
 }
 
 .dark .maplibregl-ctrl-attrib {
-  background-color: rgba(15, 23, 42, 0.85) !important;
-  color: #cbd5e1 !important;
+  background-color: rgba(18, 19, 21, 0.88) !important;
+  color: #c4c8cf !important;
 }
 
 .dark .maplibregl-ctrl-attrib a {
-  color: #93c5fd !important;
+  color: #e4e6eb !important;
 }
 
 .dark .maplibregl-popup-content {
-  background-color: #0f172a !important;
-  color: #f1f5f9 !important;
-  border: 1px solid #334155;
+  background-color: #1a1b1e !important;
+  color: #f2f3f5 !important;
+  border: 1px solid #323438;
 }
 
 /* Recharts tooltip & text dark mode */
 .dark .recharts-default-tooltip {
-  background-color: #0f172a !important;
-  border-color: #334155 !important;
-  color: #f1f5f9 !important;
+  background-color: #1a1b1e !important;
+  border-color: #323438 !important;
+  color: #f2f3f5 !important;
 }
 
 .dark .recharts-cartesian-axis-tick-value,
 .dark .recharts-legend-item-text {
-  fill: #cbd5e1 !important;
-  color: #cbd5e1 !important;
+  fill: #c4c8cf !important;
+  color: #c4c8cf !important;
 }

@@ -347,11 +347,55 @@ def seed() -> None:
                             )
                         runs_added += 1
 
+        # Phase A: Ensure EVERY demo parcel has DEMO-labelled NDVI history (2021-2025)
+        # and explicit verification_status / is_demo / data_source labels (A, B, C untouched).
+        all_demo_parcels = db.execute(
+            text(
+                """
+                SELECT parcel_id, ulpin, land_use, cadastral_verified, COALESCE(ndvi_degradation, 0.15) AS ndvi_deg
+                FROM land_parcels
+                WHERE COALESCE(is_demo, TRUE) = TRUE
+                """
+            )
+        ).mappings().all()
+        ndvi_rows_added = 0
+        for p in all_demo_parcels:
+            base_ndvi = 0.62 if p["land_use"] == "AGRICULTURAL" else 0.44 if p["land_use"] == "FOREST_BUFFER" else 0.28
+            step = max(0.0, float(p["ndvi_deg"])) / 4.0
+            for idx, yr in enumerate((2021, 2022, 2023, 2024, 2025)):
+                val = round(max(0.02, min(0.95, base_ndvi - idx * step)), 4)
+                res = db.execute(
+                    text(
+                        """
+                        INSERT INTO parcel_ndvi_history (parcel_id, year, ndvi_mean, land_use, data_source, is_demo)
+                        VALUES (:pid, :yr, :val, :lu, 'DEMO', TRUE)
+                        ON CONFLICT (parcel_id, year) DO NOTHING
+                        """
+                    ),
+                    {"pid": p["parcel_id"], "yr": yr, "val": val, "lu": p["land_use"]},
+                )
+                if res.rowcount:
+                    ndvi_rows_added += 1
+
+        db.execute(
+            text(
+                """
+                UPDATE land_parcels
+                SET verification_status = CASE
+                    WHEN cadastral_verified THEN 'DEMO_VERIFIED'
+                    ELSE 'DEMO_UNVERIFIED'
+                END
+                WHERE COALESCE(is_demo, TRUE) = TRUE
+                  AND (verification_status IS NULL OR verification_status = '')
+                """
+            )
+        )
+
         db.commit()
         print(
             f"Demo seed complete: +{parcels_added} parcels, +{cases_added} court cases, "
-            f"+{docs_added} summary documents, +{datasets_added} datasets, "
-            f"+{ws_added} workspaces, +{runs_added} simulation runs."
+            f"+{ndvi_rows_added} DEMO NDVI history rows, +{docs_added} summary documents, "
+            f"+{datasets_added} datasets, +{ws_added} workspaces, +{runs_added} simulation runs."
         )
 
 

@@ -1,5 +1,6 @@
-"""Phase 2: Data Hub Connectors, Provenance Tracking & Village Data Quality (Indore District)."""
+"""Phase A: Strict Honesty Data Hub Connectors, Real OSM/SRTM/data.gov.in/Sentinel-2 NDVI & Village Data Quality."""
 
+import json
 import os
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
@@ -9,9 +10,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.user import User
+from app.scripts.fetch_osm_layers import _element_to_record, _query_overpass
 
 router = APIRouter(tags=["data-hub"])
 
@@ -19,6 +22,65 @@ INDORE_LAT = 22.7196
 INDORE_LON = 75.8577
 INDORE_BBOX = [75.65, 22.50, 76.10, 22.95]
 MASKED_ROLES = {"PUBLIC", "INDUSTRY_EXPERT"}
+
+
+def compute_ndvi_stats(red_arr: Any, nir_arr: Any) -> dict[str, Any] | None:
+    """Compute bounded NDVI = (NIR - Red) / (NIR + Red) statistics excluding nodata/zero pixels."""
+    import numpy as np
+
+    red = np.asarray(red_arr, dtype="float64")
+    nir = np.asarray(nir_arr, dtype="float64")
+    valid = np.isfinite(red) & np.isfinite(nir) & (red > 0) & (nir > 0) & ((nir + red) > 0)
+    if not np.any(valid):
+        return None
+    ndvi = (nir[valid] - red[valid]) / (nir[valid] + red[valid])
+    ndvi = np.clip(ndvi, -1.0, 1.0)
+    return {
+        "ndvi_mean": round(float(np.mean(ndvi)), 4),
+        "ndvi_min": round(float(np.min(ndvi)), 4),
+        "ndvi_max": round(float(np.max(ndvi)), 4),
+        "pixel_count": int(ndvi.size),
+    }
+
+
+def classify_flood_risk(elevation_m: float, p25_m: float, p50_m: float) -> str:
+    """Classify relative Indore terrain elevation into a flood-risk proxy band."""
+    if elevation_m <= p25_m:
+        return "HIGH"
+    if elevation_m <= p50_m:
+        return "MODERATE"
+    return "LOW"
+
+
+async def _set_source_status(
+    db: AsyncSession,
+    source_key: str,
+    status: str,
+    *,
+    record_count: int | None = None,
+    is_real_data: bool | None = None,
+    notes: str | None = None,
+    error_reason: str | None = None,
+    ts: datetime | None = None,
+) -> None:
+    now = ts or datetime.now(timezone.utc)
+    sets = ["status = :st", "updated_at = :ts", "error_reason = :err"]
+    params: dict[str, Any] = {"st": status, "ts": now, "err": error_reason, "k": source_key}
+    if status == "SYNCED":
+        sets.append("last_sync_at = :ts")
+    if record_count is not None:
+        sets.append("record_count = :cnt")
+        params["cnt"] = int(record_count)
+    if is_real_data is not None:
+        sets.append("is_real_data = :real")
+        params["real"] = bool(is_real_data)
+    if notes is not None:
+        sets.append("notes = :notes")
+        params["notes"] = notes
+    await db.execute(
+        text(f"UPDATE data_hub_sources SET {', '.join(sets)} WHERE source_key = :k"),
+        params,
+    )
 
 
 @router.get("/data-hub/sources")
@@ -32,7 +94,7 @@ async def list_data_hub_sources(
                 """
                 SELECT source_key, name, category, adapter_type, endpoint,
                        licence, status, record_count, is_real_data,
-                       last_sync_at, notes
+                       last_sync_at, notes, error_reason
                 FROM data_hub_sources
                 ORDER BY
                     CASE adapter_type
@@ -52,8 +114,75 @@ async def list_data_hub_sources(
         "sources": [
             {
                 **dict(r),
-                "badge": "REAL" if r["is_real_data"] else "DEMO",
+                "badge": "REAL" if (r["is_real_data"] and r["status"] == "SYNCED" and int(r["record_count"] or 0) > 0) else "DEMO" if not r["is_real_data"] else "REAL",
                 "last_sync_at": r["last_sync_at"].isoformat() if r["last_sync_at"] else None,
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.get("/data-hub/ndvi-observations")
+async def list_ndvi_observations(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    rows = (
+        await db.execute(
+            text(
+                """
+                SELECT obs_id::text AS obs_id, village, scene_id, image_date,
+                       cloud_cover_pct, ndvi_mean, ndvi_min, ndvi_max,
+                       pixel_count, source, is_demo, computed_at
+                FROM parcel_ndvi_observations
+                ORDER BY image_date DESC, village ASC
+                LIMIT 100
+                """
+            )
+        )
+    ).mappings().all()
+
+    return {
+        "district": "Indore",
+        "observations": [
+            {
+                **dict(r),
+                "image_date": r["image_date"].isoformat() if r["image_date"] else None,
+                "computed_at": r["computed_at"].isoformat() if r["computed_at"] else None,
+                "badge": "DEMO" if r["is_demo"] else "REAL",
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.get("/data-hub/elevation-metrics")
+async def list_elevation_metrics(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    rows = (
+        await db.execute(
+            text(
+                """
+                SELECT lp.ulpin, lp.village, em.elevation_m, em.flood_risk_band,
+                       em.source, em.is_demo, em.updated_at
+                FROM parcel_elevation_metrics em
+                JOIN land_parcels lp ON lp.parcel_id = em.parcel_id
+                ORDER BY em.elevation_m ASC
+                LIMIT 200
+                """
+            )
+        )
+    ).mappings().all()
+
+    return {
+        "district": "Indore",
+        "records": [
+            {
+                **dict(r),
+                "updated_at": r["updated_at"].isoformat() if r["updated_at"] else None,
+                "badge": "DEMO" if r["is_demo"] else "REAL",
             }
             for r in rows
         ],
@@ -86,7 +215,7 @@ async def sync_data_hub_source(
         return {
             "source_key": source_key,
             "status": "LINK_OUT_ONLY",
-            "badge": "REAL",
+            "badge": "DEMO",
             "message": "Link-out & manual CSV/GeoJSON import only. Automated scraping and CAPTCHA bypass are disabled.",
             "synced_at": now.isoformat(),
         }
@@ -96,59 +225,217 @@ async def sync_data_hub_source(
             "source_key": source_key,
             "status": "MANUAL_UPLOAD",
             "badge": "REAL" if src["is_real_data"] else "DEMO",
-            "message": "Use the Repository / Cadastral Importer to upload official files for this source.",
+            "message": "Upload official files through the Repository / Cadastral Importer for this source.",
             "synced_at": now.isoformat(),
         }
 
     if adapter_type == "WMS_LAYER":
-        # Verify WMS GetCapabilities availability
         cap_url = f"{src['endpoint']}?service=WMS&request=GetCapabilities"
-        status = "SYNCED"
-        note = "WMS endpoint reachable."
         try:
-            async with httpx.AsyncClient(timeout=12.0) as client:
+            async with httpx.AsyncClient(timeout=15.0) as client:
                 r = await client.get(cap_url)
-                if r.status_code >= 400:
-                    status = "UNAVAILABLE"
-                    note = f"WMS returned HTTP {r.status_code}."
+            if r.status_code >= 400:
+                reason = f"WMS returned HTTP {r.status_code}."
+                await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
+                await db.commit()
+                return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
+            if "Capabilities" not in r.text[:2000]:
+                reason = "WMS endpoint did not return a valid GetCapabilities XML response."
+                await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
+                await db.commit()
+                return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
+            await _set_source_status(
+                db, source_key, "SYNCED", record_count=1, is_real_data=True,
+                notes="WMS GetCapabilities XML verified reachable.", error_reason=None, ts=now,
+            )
+            await db.commit()
+            return {"source_key": source_key, "status": "SYNCED", "record_count": 1, "badge": "REAL", "synced_at": now.isoformat()}
         except Exception as exc:
-            status = "UNAVAILABLE"
-            note = f"WMS unreachable from container: {type(exc).__name__}"
+            reason = f"WMS unreachable from container: {type(exc).__name__}"
+            await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
+            await db.commit()
+            return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
 
-        await db.execute(
-            text(
-                """
-                UPDATE data_hub_sources
-                SET status = :st, last_sync_at = :ts, notes = :n, updated_at = :ts
-                WHERE source_key = :k
-                """
-            ),
-            {"st": status, "ts": now, "n": note, "k": source_key},
-        )
-        await db.commit()
-        return {"source_key": source_key, "status": status, "badge": "REAL", "message": note, "synced_at": now.isoformat()}
+    # --- 1. OpenStreetMap (Real Overpass API ingestion into spatial_layers) ---
+    if source_key == "osm_indore":
+        try:
+            elements = _query_overpass()
+            inserted = 0
+            for el in elements:
+                rec = _element_to_record(el)
+                if not rec:
+                    continue
+                layer_type, name, wkt, tags = rec
+                exists = (
+                    await db.execute(
+                        text(
+                            "SELECT 1 FROM spatial_layers WHERE layer_type = :lt AND name = :n AND is_mock = FALSE LIMIT 1"
+                        ),
+                        {"lt": layer_type, "n": name[:255]},
+                    )
+                ).scalar()
+                if exists:
+                    continue
+                await db.execute(
+                    text(
+                        """
+                        INSERT INTO spatial_layers (layer_type, name, source, is_mock, properties, geometry)
+                        VALUES (:lt, :n, 'OpenStreetMap (Overpass API)', FALSE, CAST(:props AS jsonb), ST_GeomFromText(:wkt, 4326))
+                        """
+                    ),
+                    {"lt": layer_type, "n": name[:255], "props": json.dumps(tags), "wkt": wkt},
+                )
+                inserted += 1
 
-    # Live API_SYNC adapters
+            total_real = int(
+                (await db.execute(text("SELECT COUNT(*) FROM spatial_layers WHERE is_mock = FALSE"))).scalar() or 0
+            )
+            if total_real == 0:
+                reason = "Overpass API returned 0 storable Indore features."
+                await _set_source_status(db, source_key, "FAILED", record_count=0, error_reason=reason, notes=reason, ts=now)
+                await db.commit()
+                return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
+
+            note = f"Stored {total_real} real OpenStreetMap Indore features (+{inserted} new)."
+            await _set_source_status(
+                db, source_key, "SYNCED", record_count=total_real, is_real_data=True,
+                notes=note, error_reason=None, ts=now,
+            )
+            await db.commit()
+            return {"source_key": source_key, "status": "SYNCED", "record_count": total_real, "inserted": inserted, "badge": "REAL", "message": note, "synced_at": now.isoformat()}
+        except Exception as exc:
+            reason = f"Overpass API sync failed: {type(exc).__name__}: {str(exc)[:180]}"
+            await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
+            await db.commit()
+            return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
+
+    # --- 2. SRTM / Copernicus DEM Elevation (Real Open-Meteo Elevation API) ---
+    if source_key == "srtm_dem":
+        try:
+            parcel_rows = (
+                await db.execute(
+                    text(
+                        """
+                        SELECT parcel_id::text AS parcel_id, ST_Y(centroid) AS lat, ST_X(centroid) AS lon
+                        FROM land_parcels
+                        WHERE centroid IS NOT NULL
+                        ORDER BY ulpin
+                        LIMIT 100
+                        """
+                    )
+                )
+            ).mappings().all()
+            if not parcel_rows:
+                reason = "No parcels with centroids found to sample elevation."
+                await _set_source_status(db, source_key, "FAILED", record_count=0, error_reason=reason, notes=reason, ts=now)
+                await db.commit()
+                return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
+
+            elevations: list[float] = []
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                for start in range(0, len(parcel_rows), 50):
+                    batch = parcel_rows[start : start + 50]
+                    lats = ",".join(f"{float(r['lat']):.6f}" for r in batch)
+                    lons = ",".join(f"{float(r['lon']):.6f}" for r in batch)
+                    url = f"https://api.open-meteo.com/v1/elevation?latitude={lats}&longitude={lons}"
+                    resp = await client.get(url)
+                    resp.raise_for_status()
+                    batch_elev = resp.json().get("elevation") or []
+                    if len(batch_elev) != len(batch):
+                        raise ValueError("Elevation API returned mismatched coordinate count.")
+                    elevations.extend(float(v) for v in batch_elev)
+
+            sorted_e = sorted(elevations)
+            p25 = sorted_e[max(0, len(sorted_e) // 4)]
+            p50 = sorted_e[len(sorted_e) // 2]
+
+            for r, elev in zip(parcel_rows, elevations):
+                band = classify_flood_risk(elev, p25, p50)
+                await db.execute(
+                    text(
+                        """
+                        INSERT INTO parcel_elevation_metrics
+                            (parcel_id, elevation_m, flood_risk_band, source, is_demo, updated_at)
+                        VALUES (CAST(:pid AS uuid), :el, :band, 'Open-Meteo Elevation API (SRTM/Copernicus DEM 90m)', FALSE, :ts)
+                        ON CONFLICT (parcel_id) DO UPDATE
+                        SET elevation_m = EXCLUDED.elevation_m,
+                            flood_risk_band = EXCLUDED.flood_risk_band,
+                            is_demo = FALSE,
+                            updated_at = EXCLUDED.updated_at
+                        """
+                    ),
+                    {"pid": r["parcel_id"], "el": round(elev, 2), "band": band, "ts": now},
+                )
+
+            total_elev = int(
+                (await db.execute(text("SELECT COUNT(*) FROM parcel_elevation_metrics WHERE is_demo = FALSE"))).scalar() or 0
+            )
+            note = f"Stored {total_elev} real SRTM/DEM elevation samples (range {min(sorted_e):.1f}m–{max(sorted_e):.1f}m)."
+            await _set_source_status(
+                db, source_key, "SYNCED", record_count=total_elev, is_real_data=True,
+                notes=note, error_reason=None, ts=now,
+            )
+            await db.commit()
+            return {"source_key": source_key, "status": "SYNCED", "record_count": total_elev, "badge": "REAL", "message": note, "synced_at": now.isoformat()}
+        except Exception as exc:
+            reason = f"SRTM elevation sync failed: {type(exc).__name__}: {str(exc)[:180]}"
+            await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
+            await db.commit()
+            return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
+
+    # --- 3. data.gov.in (Real HTTP call only — never fake SYNCED from key presence) ---
     if source_key == "data_gov_in":
-        api_key = os.environ.get("DATA_GOV_IN_API_KEY", "").strip()
+        api_key = (settings.data_gov_in_api_key or os.environ.get("DATA_GOV_IN_API_KEY", "")).strip()
+        resource_id = (settings.data_gov_in_resource_id or os.environ.get("DATA_GOV_IN_RESOURCE_ID", "")).strip()
         if not api_key:
-            return {
-                "source_key": source_key,
-                "status": "API_KEY_REQUIRED",
-                "badge": "REAL",
-                "message": "DATA_GOV_IN_API_KEY is not set in .env. Add a valid data.gov.in key and retry.",
-                "synced_at": now.isoformat(),
-            }
-        # Configured key present
-        await db.execute(
-            text(
-                "UPDATE data_hub_sources SET status = 'SYNCED', last_sync_at = :ts, notes = 'API key configured and ready.' WHERE source_key = :k"
-            ),
-            {"ts": now, "k": source_key},
-        )
-        await db.commit()
-        return {"source_key": source_key, "status": "SYNCED", "badge": "REAL", "message": "data.gov.in key verified.", "synced_at": now.isoformat()}
+            reason = "DATA_GOV_IN_API_KEY is not set in .env. Add a valid data.gov.in key and retry."
+            await _set_source_status(db, source_key, "API_KEY_REQUIRED", record_count=0, error_reason=reason, notes=reason, ts=now)
+            await db.commit()
+            return {"source_key": source_key, "status": "API_KEY_REQUIRED", "error_reason": reason, "synced_at": now.isoformat()}
+        if not resource_id:
+            reason = "DATA_GOV_IN_RESOURCE_ID is not set in .env. Refusing to invent an official resource ID."
+            await _set_source_status(db, source_key, "NOT_IMPLEMENTED", record_count=0, error_reason=reason, notes=reason, ts=now)
+            await db.commit()
+            return {"source_key": source_key, "status": "NOT_IMPLEMENTED", "error_reason": reason, "synced_at": now.isoformat()}
+        try:
+            url = f"https://api.data.gov.in/resource/{resource_id}?api-key={api_key}&format=json&limit=50"
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                r = await client.get(url)
+            if r.status_code >= 400:
+                reason = f"data.gov.in returned HTTP {r.status_code}."
+                await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
+                await db.commit()
+                return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
+            records = r.json().get("records") or []
+            if not records:
+                reason = "data.gov.in returned 0 records for the configured resource ID."
+                await _set_source_status(db, source_key, "FAILED", record_count=0, error_reason=reason, notes=reason, ts=now)
+                await db.commit()
+                return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
+            for rec in records:
+                await db.execute(
+                    text(
+                        "INSERT INTO data_gov_in_records (resource_id, payload, synced_at) VALUES (:rid, CAST(:pl AS jsonb), :ts)"
+                    ),
+                    {"rid": resource_id, "pl": json.dumps(rec), "ts": now},
+                )
+            total_rec = int(
+                (await db.execute(text("SELECT COUNT(*) FROM data_gov_in_records"))).scalar() or 0
+            )
+            note = f"Fetched and stored {len(records)} records from data.gov.in resource {resource_id}."
+            await _set_source_status(
+                db, source_key, "SYNCED", record_count=total_rec, is_real_data=True,
+                notes=note, error_reason=None, ts=now,
+            )
+            await db.commit()
+            return {"source_key": source_key, "status": "SYNCED", "record_count": total_rec, "badge": "REAL", "message": note, "synced_at": now.isoformat()}
+        except Exception as exc:
+            reason = f"data.gov.in sync failed: {type(exc).__name__}"
+            await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
+            await db.commit()
+            return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
 
+    # --- 4. Open-Meteo Climate Archive (Real ERA5 records) ---
     if source_key == "open_meteo":
         end_d = date.today() - timedelta(days=5)
         start_d = end_d - timedelta(days=29)
@@ -190,27 +477,28 @@ async def sync_data_hub_source(
                     },
                 )
                 inserted += 1
-            await db.execute(
-                text(
-                    """
-                    UPDATE data_hub_sources
-                    SET status = 'SYNCED', record_count = :cnt, is_real_data = TRUE,
-                        last_sync_at = :ts, notes = :n, updated_at = :ts
-                    WHERE source_key = 'open_meteo'
-                    """
-                ),
-                {"cnt": inserted, "ts": now, "n": f"Synced {inserted} daily Indore climate records ({start_d} to {end_d})."},
+            if inserted == 0:
+                reason = "Open-Meteo returned 0 daily observations."
+                await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
+                await db.commit()
+                return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
+            total_c = int(
+                (await db.execute(text("SELECT COUNT(*) FROM indore_climate_observations WHERE is_demo = FALSE"))).scalar() or 0
+            )
+            note = f"Synced {inserted} daily Indore climate records ({start_d} to {end_d}); {total_c} total stored."
+            await _set_source_status(
+                db, source_key, "SYNCED", record_count=total_c, is_real_data=True,
+                notes=note, error_reason=None, ts=now,
             )
             await db.commit()
-            return {"source_key": source_key, "status": "SYNCED", "record_count": inserted, "badge": "REAL", "synced_at": now.isoformat()}
+            return {"source_key": source_key, "status": "SYNCED", "record_count": total_c, "badge": "REAL", "message": note, "synced_at": now.isoformat()}
         except Exception as exc:
-            await db.execute(
-                text("UPDATE data_hub_sources SET status = 'UNAVAILABLE', notes = :n, updated_at = :ts WHERE source_key = 'open_meteo'"),
-                {"n": f"Open-Meteo sync failed: {type(exc).__name__}", "ts": now},
-            )
+            reason = f"Open-Meteo sync failed: {type(exc).__name__}"
+            await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
             await db.commit()
-            return {"source_key": source_key, "status": "UNAVAILABLE", "badge": "REAL", "message": str(exc)}
+            return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
 
+    # --- 5. OpenAlex Research Papers ---
     if source_key == "openalex":
         url = "https://api.openalex.org/works?search=India+land+governance+cadastral+parcel&per-page=10"
         try:
@@ -240,66 +528,169 @@ async def sync_data_hub_source(
                     {"pid": pid, "t": title, "y": year, "a": authors, "doi": doi, "url": pid, "ts": now},
                 )
                 saved += 1
-            await db.execute(
-                text(
-                    """
-                    UPDATE data_hub_sources
-                    SET status = 'SYNCED', record_count = :cnt, is_real_data = TRUE,
-                        last_sync_at = :ts, notes = :n, updated_at = :ts
-                    WHERE source_key = 'openalex'
-                    """
-                ),
-                {"cnt": saved, "ts": now, "n": f"Synced {saved} peer-reviewed works from OpenAlex."},
+            if saved == 0:
+                reason = "OpenAlex returned 0 matching works."
+                await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
+                await db.commit()
+                return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
+            total_p = int(
+                (await db.execute(text("SELECT COUNT(*) FROM indore_research_papers WHERE is_demo = FALSE"))).scalar() or 0
+            )
+            note = f"Synced {saved} peer-reviewed works from OpenAlex ({total_p} total stored)."
+            await _set_source_status(
+                db, source_key, "SYNCED", record_count=total_p, is_real_data=True,
+                notes=note, error_reason=None, ts=now,
             )
             await db.commit()
-            return {"source_key": source_key, "status": "SYNCED", "record_count": saved, "badge": "REAL", "synced_at": now.isoformat()}
+            return {"source_key": source_key, "status": "SYNCED", "record_count": total_p, "badge": "REAL", "message": note, "synced_at": now.isoformat()}
         except Exception as exc:
-            await db.execute(
-                text("UPDATE data_hub_sources SET status = 'UNAVAILABLE', notes = :n, updated_at = :ts WHERE source_key = 'openalex'"),
-                {"n": f"OpenAlex sync failed: {type(exc).__name__}", "ts": now},
-            )
+            reason = f"OpenAlex sync failed: {type(exc).__name__}"
+            await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
             await db.commit()
-            return {"source_key": source_key, "status": "UNAVAILABLE", "badge": "REAL", "message": str(exc)}
+            return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
 
+    # --- 6. Sentinel-2 L2A Real Pixel NDVI (Red B04 + NIR B08 via rasterio COG windows) ---
     if source_key == "sentinel2_ndvi":
-        stac_url = "https://earth-search.aws.element84.com/v1/search"
-        payload = {"collections": ["sentinel-2-l2a"], "bbox": INDORE_BBOX, "limit": 5}
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
+            import rasterio
+            from rasterio.warp import transform_bounds
+            from rasterio.windows import from_bounds
+        except ImportError:
+            reason = "rasterio/numpy not installed in backend container. Rebuild backend image to enable Sentinel-2 pixel NDVI."
+            await _set_source_status(db, source_key, "NOT_IMPLEMENTED", error_reason=reason, notes=reason, ts=now)
+            await db.commit()
+            return {"source_key": source_key, "status": "NOT_IMPLEMENTED", "error_reason": reason, "synced_at": now.isoformat()}
+
+        stac_url = "https://earth-search.aws.element84.com/v1/search"
+        payload = {
+            "collections": ["sentinel-2-l2a"],
+            "bbox": [75.78, 22.62, 75.86, 22.68],
+            "query": {"eo:cloud_cover": {"lt": 35}},
+            "sortby": [{"field": "properties.eo:cloud_cover", "direction": "asc"}],
+            "limit": 3,
+        }
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
                 r = await client.post(stac_url, json=payload)
                 r.raise_for_status()
                 feats = r.json().get("features", [])
-            cnt = len(feats)
-            await db.execute(
-                text(
-                    """
-                    UPDATE data_hub_sources
-                    SET status = 'SYNCED', record_count = :cnt, is_real_data = TRUE,
-                        last_sync_at = :ts, notes = :n, updated_at = :ts
-                    WHERE source_key = 'sentinel2_ndvi'
-                    """
-                ),
-                {"cnt": cnt, "ts": now, "n": f"Found {cnt} recent Sentinel-2 L2A scenes over Indore bbox."},
-            )
-            await db.commit()
-            return {"source_key": source_key, "status": "SYNCED", "record_count": cnt, "badge": "REAL", "synced_at": now.isoformat()}
-        except Exception as exc:
-            await db.execute(
-                text("UPDATE data_hub_sources SET status = 'UNAVAILABLE', notes = :n, updated_at = :ts WHERE source_key = 'sentinel2_ndvi'"),
-                {"n": f"Sentinel-2 STAC unreachable: {type(exc).__name__}", "ts": now},
-            )
-            await db.commit()
-            return {"source_key": source_key, "status": "UNAVAILABLE", "badge": "REAL", "message": str(exc)}
+            if not feats:
+                reason = "No low-cloud (<35%) Sentinel-2 L2A scenes found over Indore bbox."
+                await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
+                await db.commit()
+                return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
 
-    # Default probe for osm_indore / srtm_dem
-    await db.execute(
-        text(
-            "UPDATE data_hub_sources SET status = 'SYNCED', last_sync_at = :ts, updated_at = :ts WHERE source_key = :k"
-        ),
-        {"ts": now, "k": source_key},
-    )
+            scene = feats[0]
+            scene_id = str(scene.get("id", ""))
+            props = scene.get("properties") or {}
+            image_date_str = str(props.get("datetime", ""))[:10]
+            image_date = date.fromisoformat(image_date_str)
+            cloud_cover = float(props["eo:cloud_cover"]) if props.get("eo:cloud_cover") is not None else None
+            assets = scene.get("assets") or {}
+            red_href = (assets.get("red") or {}).get("href")
+            nir_href = (assets.get("nir") or {}).get("href")
+            if not red_href or not nir_href:
+                reason = f"Scene {scene_id} missing Red (B04) or NIR (B08) COG href."
+                await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
+                await db.commit()
+                return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
+
+            village_boxes = (
+                await db.execute(
+                    text(
+                        """
+                        SELECT MIN(village) AS village,
+                               ST_XMin(ST_Extent(geometry)) AS minx,
+                               ST_YMin(ST_Extent(geometry)) AS miny,
+                               ST_XMax(ST_Extent(geometry)) AS maxx,
+                               ST_YMax(ST_Extent(geometry)) AS maxy
+                        FROM land_parcels
+                        GROUP BY LOWER(village)
+                        """
+                    )
+                )
+            ).mappings().all()
+
+            computed_rows = 0
+            with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", AWS_NO_SIGN_REQUEST="YES"):
+                with rasterio.open(red_href) as src_red, rasterio.open(nir_href) as src_nir:
+                    for vb in village_boxes:
+                        bounds_crs = transform_bounds(
+                            "EPSG:4326",
+                            src_red.crs,
+                            float(vb["minx"]),
+                            float(vb["miny"]),
+                            float(vb["maxx"]),
+                            float(vb["maxy"]),
+                        )
+                        win_r = from_bounds(*bounds_crs, transform=src_red.transform).round_offsets().round_lengths()
+                        win_n = from_bounds(*bounds_crs, transform=src_nir.transform).round_offsets().round_lengths()
+                        if win_r.width <= 0 or win_r.height <= 0 or win_n.width <= 0 or win_n.height <= 0:
+                            continue
+                        red_data = src_red.read(1, window=win_r, boundless=True, fill_value=0)
+                        nir_data = src_nir.read(1, window=win_n, boundless=True, fill_value=0)
+                        if red_data.shape != nir_data.shape:
+                            continue
+                        stats = compute_ndvi_stats(red_data, nir_data)
+                        if not stats:
+                            continue
+                        await db.execute(
+                            text(
+                                """
+                                INSERT INTO parcel_ndvi_observations
+                                    (village, scene_id, image_date, cloud_cover_pct, ndvi_mean, ndvi_min, ndvi_max, pixel_count, source, is_demo, computed_at)
+                                VALUES
+                                    (:v, :sid, :dt, :cc, :nm, :nmin, :nmax, :px, 'Copernicus Sentinel-2 L2A (Element84 STAC)', FALSE, :ts)
+                                ON CONFLICT (village, scene_id) DO UPDATE
+                                SET ndvi_mean = EXCLUDED.ndvi_mean,
+                                    ndvi_min = EXCLUDED.ndvi_min,
+                                    ndvi_max = EXCLUDED.ndvi_max,
+                                    pixel_count = EXCLUDED.pixel_count,
+                                    cloud_cover_pct = EXCLUDED.cloud_cover_pct,
+                                    computed_at = EXCLUDED.computed_at
+                                """
+                            ),
+                            {
+                                "v": vb["village"],
+                                "sid": scene_id,
+                                "dt": image_date,
+                                "cc": cloud_cover,
+                                "nm": stats["ndvi_mean"],
+                                "nmin": stats["ndvi_min"],
+                                "nmax": stats["ndvi_max"],
+                                "px": stats["pixel_count"],
+                                "ts": now,
+                            },
+                        )
+                        computed_rows += 1
+
+            if computed_rows == 0:
+                reason = f"Scene {scene_id} downloaded but yielded 0 valid NDVI pixels over Indore villages."
+                await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
+                await db.commit()
+                return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
+
+            total_obs = int(
+                (await db.execute(text("SELECT COUNT(*) FROM parcel_ndvi_observations WHERE is_demo = FALSE"))).scalar() or 0
+            )
+            note = f"Computed pixel NDVI for {computed_rows} Indore villages from {scene_id} ({image_date_str}, cloud {cloud_cover:.1f}%)." if cloud_cover is not None else f"Computed pixel NDVI for {computed_rows} villages from {scene_id} ({image_date_str})."
+            await _set_source_status(
+                db, source_key, "SYNCED", record_count=total_obs, is_real_data=True,
+                notes=note, error_reason=None, ts=now,
+            )
+            await db.commit()
+            return {"source_key": source_key, "status": "SYNCED", "record_count": total_obs, "badge": "REAL", "message": note, "synced_at": now.isoformat()}
+        except Exception as exc:
+            reason = f"Sentinel-2 pixel NDVI failed: {type(exc).__name__}: {str(exc)[:180]}"
+            await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
+            await db.commit()
+            return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
+
+    # Honesty guard: never fake SYNCED for any unhandled adapter
+    reason = f"Adapter '{source_key}' is not implemented yet."
+    await _set_source_status(db, source_key, "NOT_IMPLEMENTED", error_reason=reason, notes=reason, ts=now)
     await db.commit()
-    return {"source_key": source_key, "status": "SYNCED", "badge": "REAL", "synced_at": now.isoformat()}
+    return {"source_key": source_key, "status": "NOT_IMPLEMENTED", "error_reason": reason, "synced_at": now.isoformat()}
 
 
 @router.get("/villages/data-quality")

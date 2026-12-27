@@ -18,10 +18,10 @@ SYNC_DATABASE_URL = os.environ.get(
 
 VILLAGE_BLOCKS = [
     # (village_name, base_lon, base_lat, cols, rows, dx, dy, khasra_start)
-    ("Rau", 75.8050, 22.6320, 5, 4, 0.0024, 0.0018, 101),
-    ("Bijalpura", 75.8220, 22.6480, 5, 4, 0.0022, 0.0017, 201),
-    ("Hukmakhedi", 75.8380, 22.6620, 5, 4, 0.0021, 0.0016, 301),
-    ("Rangwasa", 75.7920, 22.6540, 5, 4, 0.0023, 0.0018, 401),
+    ("Rau", 75.7860, 22.6455, 6, 5, 0.0026, 0.0020, 101),
+    ("Bijalpura", 75.8120, 22.6460, 6, 5, 0.0024, 0.0019, 201),
+    ("Hukmakhedi", 75.8330, 22.6590, 6, 5, 0.0022, 0.0018, 301),
+    ("Rangwasa", 75.7860, 22.6250, 6, 5, 0.0026, 0.0019, 401),
 ]
 
 LAND_USES = [
@@ -48,6 +48,12 @@ def build_shared_grid_vertices(base_lon: float, base_lat: float, cols: int, rows
 
 
 def seed_indore_cadastral() -> None:
+    if os.environ.get("INCLUDE_DEMO_GRIDS", "0") != "1":
+        print(
+            "Skipping synthetic floating grid blocks (INCLUDE_DEMO_GRIDS!=1). "
+            "Core Rau (mock) parcels A–R remain untouched; import official village GeoJSON via /api/v1/cadastral/import."
+        )
+        return
     inserted = 0
     with psycopg.connect(SYNC_DATABASE_URL) as conn:
         with conn.cursor() as cur:
