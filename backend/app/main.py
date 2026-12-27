@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.fields import router as fields_router
 from app.api.admin import router as admin_router
 from app.api.analysis_tools import router as analysis_tools_router
 from app.api.analytics import router as analytics_router
@@ -62,6 +63,7 @@ async def add_security_headers(request: Request, call_next) -> Response:
 
 
 app.include_router(health_router)
+app.include_router(fields_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
 app.include_router(analysis_tools_router, prefix="/api/v1")

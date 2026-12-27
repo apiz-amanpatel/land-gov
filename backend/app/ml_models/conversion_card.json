@@ -1,0 +1,37 @@
+{
+ "task": "building on land mapped as farmland (observed, not legal diversion)",
+ "parcels_total": 471047,
+ "farmland_parcels": 376050,
+ "positive_rate": 0.0272,
+ "village_holdout": {
+  "auc": 0.8525,
+  "average_precision": 0.1457,
+  "brier": 0.0246
+ },
+ "baseline_distance_only": {
+  "auc": 0.8256,
+  "average_precision": 0.1236,
+  "brier": 0.0255
+ },
+ "tehsil_holdout": {
+  "Sanwer": {
+   "auc": 0.8562,
+   "n": 88685
+  },
+  "Depalpur": {
+   "auc": 0.8732,
+   "n": 94611
+  },
+  "Mhow": {
+   "auc": 0.7884,
+   "n": 66036
+  }
+ },
+ "share_positive_in_top_10_percent": 0.1381,
+ "limits": [
+  "Land cover 2016-19 (10k) can miss small existing houses, so some positives are old buildings",
+  "Buildings are machine-detected",
+  "Not tested on a later period",
+  "Pressure ranking, not a probability of future conversion"
+ ]
+}

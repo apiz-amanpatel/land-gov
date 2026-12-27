@@ -1,0 +1,5 @@
+# only needed to rebuild the data, not to run the app
+fsspec
+aiohttp
+pyarrow
+scipy

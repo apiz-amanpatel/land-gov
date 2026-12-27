@@ -60,6 +60,7 @@ interface NavItem {
 const PUBLIC_ITEMS: NavItem[] = [
   { href: "/", en: "Home", hi: "मुख्य पृष्ठ", icon: Home },
   { href: "/public/map", en: "Know Your Land", hi: "अपनी भूमि जानें", icon: MapPin },
+  { href: "/public/fields", en: "Real Field Map", hi: "खसरा नक्शा", icon: MapPin },
   { href: "/projects", en: "Project Tracker", hi: "परियोजना ट्रैकर", icon: Briefcase },
   { href: "/public/calculator", en: "Duty Calculator", hi: "स्टाम्प कैलकुलेटर", icon: Calculator },
   { href: "/public/grievance", en: "Grievance & Alerts", hi: "शिकायत एवं अलर्ट", icon: ShieldAlert },

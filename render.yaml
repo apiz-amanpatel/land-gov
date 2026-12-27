@@ -22,6 +22,8 @@ services:
         sync: false
       - key: EMBEDDING_PROVIDER
         value: hash
+      - key: CELERY_TASK_ALWAYS_EAGER
+        value: "true"
 
   - type: redis
     name: land-gov-redis

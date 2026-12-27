@@ -12,21 +12,6 @@ WHERE LOWER(name) LIKE '%mock%'
    OR LOWER(source) LIKE '%mock%'
    OR LOWER(name) LIKE '%sample%';
 
--- Register REAL datasets shipped in data/ and synced from official/open portals
-INSERT INTO datasets (name, source, format, sha256, is_demo)
-SELECT v.name, v.source, v.format, v.sha256, FALSE
-FROM (
-    VALUES
-        ('PARIVESH MP Environmental Clearances (Indore & MP)', 'MoEFCC PARIVESH via planemad (ODbL 1.0)', 'CSV', 'real-parivesh-mp-csv-odbl-v1'),
-        ('Indore 35-Year Daily Climate Archive (1991-2025)', 'Open-Meteo ERA5 Reanalysis (CC BY 4.0)', 'CSV', 'real-open-meteo-indore-1991-2025'),
-        ('NOAA ENSO Indices (ONI & Nino 3.4)', 'NOAA Physical Sciences Laboratory (Public Domain)', 'TXT', 'real-noaa-psl-oni-nino34'),
-        ('Indore District Road, Canal & Facility Layers', 'OpenStreetMap Overpass API (ODbL 1.0)', 'GeoJSON', 'real-osm-indore-spatial-layers'),
-        ('Indian Land Governance Research Corpus', 'OpenAlex Scholarly Works API (CC0 1.0)', 'JSON', 'real-openalex-indore-papers')
-) AS v(name, source, format, sha256)
-WHERE NOT EXISTS (
-    SELECT 1 FROM datasets d WHERE d.name = v.name
-);
-
 -- 2. Seed indicative DEMO guideline rates for Indore villages (Rau, Bijalpur, Hukmakhedi, Rangwasa)
 -- Clearly marked is_demo = TRUE so the Calculator works for Indore villages while remaining honest
 -- and still returning "Rates are never invented" for unknown villages.
