@@ -1,0 +1,55 @@
+{
+  "model_name": "All-India Competing-Risks Outcome Screening Model (Granted / Withdrawn / Rejected)",
+  "version": "v20261227_091836",
+  "trained_at": "2026-12-27T09:18:36.937895+00:00",
+  "dataset": "PARIVESH All-India finalized proposals (36 States/UTs, ODbL 1.0)",
+  "n_total": 71740,
+  "n_train": 57392,
+  "n_test": 14348,
+  "class_counts_total": {
+    "granted": 64048,
+    "withdrawn": 4572,
+    "rejected": 3120
+  },
+  "train_date_range": [
+    "2022-09-05",
+    "2025-07-15"
+  ],
+  "test_date_range": [
+    "2025-07-15",
+    "2026-10-19"
+  ],
+  "metrics": {
+    "log_loss_model": 0.3541,
+    "log_loss_constant_baseline": 0.4715,
+    "beats_baseline_log_loss": true,
+    "per_class": {
+      "granted": {
+        "n_test": 12503,
+        "base_rate": 0.8714,
+        "pr_auc": 0.9498,
+        "pr_auc_lift_vs_random": 1.09,
+        "brier": 0.0863,
+        "brier_baseline": 0.1128
+      },
+      "withdrawn": {
+        "n_test": 1238,
+        "base_rate": 0.0863,
+        "pr_auc": 0.4727,
+        "pr_auc_lift_vs_random": 5.48,
+        "brier": 0.0597,
+        "brier_baseline": 0.0796
+      },
+      "rejected": {
+        "n_test": 607,
+        "base_rate": 0.0423,
+        "pr_auc": 0.3021,
+        "pr_auc_lift_vs_random": 7.14,
+        "brier": 0.0349,
+        "brier_baseline": 0.0405
+      }
+    }
+  },
+  "warning": "Raw accuracy is NOT reported because ~89% of finalized proposals are granted. Use PR-AUC lift vs base rate and Brier score. Rejection screening is advisory only \u2014 never automated denial.",
+  "human_review_disclaimer": "Advisory Decision Support Only: Time-to-approval probabilities are statistical estimates from historical PARIVESH records (ODbL 1.0) and do not predict or dictate individual regulatory decisions. Mandatory human review applies."
+}

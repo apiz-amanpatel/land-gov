@@ -1,0 +1,42 @@
+{
+  "n_csv_files": 36,
+  "n_unique_schemas": 13,
+  "n_raw_rows": 157067,
+  "n_deduplicated_rows": 157067,
+  "n_canonical_states": 36,
+  "n_raw_state_strings": 51,
+  "snapshot_date": "2026-10-21",
+  "date_range": [
+    "2022-09-05",
+    "2026-10-21"
+  ],
+  "status_counts_all_rows": {
+    "granted": 64048,
+    "delisted": 40894,
+    "pending": 27793,
+    "tor": 16640,
+    "withdrawn": 4572,
+    "rejected": 3120
+  },
+  "blank_status_rows_excluded": 5382,
+  "wildlife_wl_rows_all_blank": 3971,
+  "granted_missing_grant_date_excluded": 2790,
+  "granted_negative_duration_excluded": 18,
+  "cost_unit_errors_above_1e7_lakhs": 307,
+  "land_outliers_above_5e5_ha": 44,
+  "competing_risks_non_delisted": {
+    "granted": 64048,
+    "pending": 27793,
+    "tor": 16640,
+    "withdrawn": 4572,
+    "rejected": 3120
+  },
+  "missing_pct": {
+    "sector_project_category": 68.7,
+    "clearance_category": 22.9,
+    "eia_category_code": 26.5,
+    "org_legal_status": 48.8,
+    "land_area_ha": 0.4,
+    "cost_lakhs": 0.4
+  }
+}

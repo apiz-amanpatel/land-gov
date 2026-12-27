@@ -5,6 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./app
+COPY backend/models ./models
 COPY workers ./workers
 RUN useradd -m appuser && mkdir -p /data/uploads && chown appuser /data/uploads
 USER appuser

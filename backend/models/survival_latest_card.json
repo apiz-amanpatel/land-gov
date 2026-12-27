@@ -1,0 +1,579 @@
+{
+  "model_name": "All-India PARIVESH Time-to-Approval Survival Model (Cox Proportional Hazards)",
+  "version": "v20261227_091323",
+  "trained_at": "2026-12-27T09:13:23.342835+00:00",
+  "dataset": "PARIVESH All-India (36 States/UTs, ODbL 1.0, github.com/planemad/india-environmental-approvals)",
+  "n_total": 100236,
+  "n_train": 51606,
+  "n_test": 24594,
+  "n_events_total": 61240,
+  "n_censored_total": 38996,
+  "train_date_range": [
+    "2022-09-05",
+    "2024-10-21"
+  ],
+  "test_date_range": [
+    "2024-10-21",
+    "2025-10-21"
+  ],
+  "split_strategy": "Matured temporal split (100% of test cohort has >=365 days potential follow-up before snapshot)",
+  "features_used": [
+    "state",
+    "clearance_track",
+    "clearance_category",
+    "eia_category",
+    "proposal_type",
+    "sector",
+    "org_type",
+    "land_area_ha",
+    "forest_area_ha",
+    "cost_lakhs",
+    "application_date"
+  ],
+  "excluded_leakage_or_pii": [
+    "grant_date",
+    "last_submission_date",
+    "raw_status",
+    "status",
+    "project_name",
+    "proposal_url",
+    "organization_name",
+    "organization_street",
+    "applicant_city",
+    "ec_consultant",
+    "app_year"
+  ],
+  "metrics": {
+    "cox_c_index": 0.7594,
+    "baseline_km_c_index": 0.5,
+    "state_km_c_index": 0.5998,
+    "beats_baseline": true,
+    "beats_state_km_baseline": true,
+    "baseline_prob_180d": 0.3206,
+    "baseline_prob_365d": 0.5645,
+    "calibration": [
+      {
+        "horizon_days": 180,
+        "mean_predicted_prob": 0.376,
+        "observed_km_prob": 0.4395,
+        "abs_calibration_error": 0.0635
+      },
+      {
+        "horizon_days": 365,
+        "mean_predicted_prob": 0.6239,
+        "observed_km_prob": 0.6167,
+        "abs_calibration_error": 0.0072
+      }
+    ],
+    "quartile_calibration_180d": [
+      {
+        "quartile": "Q1 (Slowest)",
+        "n": 6149,
+        "mean_predicted": 0.0555,
+        "observed_km": 0.0164,
+        "abs_error": 0.0391
+      },
+      {
+        "quartile": "Q2",
+        "n": 6148,
+        "mean_predicted": 0.2847,
+        "observed_km": 0.3699,
+        "abs_error": 0.0852
+      },
+      {
+        "quartile": "Q3",
+        "n": 6592,
+        "mean_predicted": 0.5151,
+        "observed_km": 0.6129,
+        "abs_error": 0.0978
+      },
+      {
+        "quartile": "Q4 (Fastest)",
+        "n": 5705,
+        "mean_predicted": 0.6594,
+        "observed_km": 0.7704,
+        "abs_error": 0.111
+      }
+    ],
+    "quartile_calibration_365d": [
+      {
+        "quartile": "Q1 (Slowest)",
+        "n": 6149,
+        "mean_predicted": 0.1406,
+        "observed_km": 0.0405,
+        "abs_error": 0.1001
+      },
+      {
+        "quartile": "Q2",
+        "n": 6148,
+        "mean_predicted": 0.5716,
+        "observed_km": 0.6409,
+        "abs_error": 0.0693
+      },
+      {
+        "quartile": "Q3",
+        "n": 6592,
+        "mean_predicted": 0.8536,
+        "observed_km": 0.8732,
+        "abs_error": 0.0196
+      },
+      {
+        "quartile": "Q4 (Fastest)",
+        "n": 5705,
+        "mean_predicted": 0.9359,
+        "observed_km": 0.9153,
+        "abs_error": 0.0206
+      }
+    ],
+    "model_comparison": [
+      {
+        "model": "Global KM baseline",
+        "c_index": 0.5,
+        "cal_err_180d": 0.1189,
+        "cal_err_365d": 0.0522
+      },
+      {
+        "model": "State-KM baseline",
+        "c_index": 0.5998,
+        "cal_err_180d": 0.0936,
+        "cal_err_365d": 0.0507
+      },
+      {
+        "model": "CoxPH (All-India, L2=0.1, Selected)",
+        "c_index": 0.7594,
+        "cal_err_180d": 0.0635,
+        "cal_err_365d": 0.0072
+      },
+      {
+        "model": "Weibull AFT (All-India)",
+        "c_index": 0.7519,
+        "cal_err_180d": 0.0969,
+        "cal_err_365d": 0.0661
+      }
+    ],
+    "mp_subset_metrics": {
+      "n_test_mp": 1747,
+      "all_india_cox_c_index": 0.7569,
+      "obs_180d": 0.0824,
+      "pred_180d": 0.2187,
+      "obs_365d": 0.328,
+      "pred_365d": 0.4198,
+      "mp_only_cox_c_index": 0.7791
+    },
+    "error_by_sector": [
+      {
+        "group": "Application for EC for Mining of Minor Minerals of Mine Lease (0",
+        "n": 7127,
+        "events": 6630,
+        "predicted_180d": 0.5855,
+        "observed_km_180d": 0.6449,
+        "abs_error_180d": 0.0594
+      },
+      {
+        "group": "Mining of minerals",
+        "n": 4362,
+        "events": 1295,
+        "predicted_180d": 0.1785,
+        "observed_km_180d": 0.1687,
+        "abs_error_180d": 0.0098
+      },
+      {
+        "group": "Environment clearance form",
+        "n": 2861,
+        "events": 2493,
+        "predicted_180d": 0.4626,
+        "observed_km_180d": 0.5561,
+        "abs_error_180d": 0.0935
+      },
+      {
+        "group": "Building / Construction",
+        "n": 2688,
+        "events": 2524,
+        "predicted_180d": 0.475,
+        "observed_km_180d": 0.6179,
+        "abs_error_180d": 0.1429
+      },
+      {
+        "group": "Forest clearance form",
+        "n": 2554,
+        "events": 726,
+        "predicted_180d": 0.1152,
+        "observed_km_180d": 0.0282,
+        "abs_error_180d": 0.087
+      },
+      {
+        "group": "Application for Transfer of EC- Form-7",
+        "n": 1161,
+        "events": 1072,
+        "predicted_180d": 0.5129,
+        "observed_km_180d": 0.7399,
+        "abs_error_180d": 0.227
+      },
+      {
+        "group": "Application for Validity Extension of EC- Form-6",
+        "n": 679,
+        "events": 660,
+        "predicted_180d": 0.3507,
+        "observed_km_180d": 0.7541,
+        "abs_error_180d": 0.4034
+      },
+      {
+        "group": "Townships/ Area Development Projects / Rehabilitation Centres",
+        "n": 642,
+        "events": 1,
+        "predicted_180d": 0.0232,
+        "observed_km_180d": 0.0,
+        "abs_error_180d": 0.0232
+      },
+      {
+        "group": "Application for Amendment in EC- Form-4",
+        "n": 507,
+        "events": 473,
+        "predicted_180d": 0.5088,
+        "observed_km_180d": 0.7416,
+        "abs_error_180d": 0.2328
+      },
+      {
+        "group": "CRZ clearance form",
+        "n": 475,
+        "events": 190,
+        "predicted_180d": 0.1494,
+        "observed_km_180d": 0.1768,
+        "abs_error_180d": 0.0274
+      },
+      {
+        "group": "Synthetic organic chemicals industry",
+        "n": 325,
+        "events": 18,
+        "predicted_180d": 0.0411,
+        "observed_km_180d": 0.0492,
+        "abs_error_180d": 0.0081
+      },
+      {
+        "group": "Application for Corrigendum Form-13",
+        "n": 258,
+        "events": 254,
+        "predicted_180d": 0.5621,
+        "observed_km_180d": 0.8682,
+        "abs_error_180d": 0.3061
+      }
+    ],
+    "error_by_state": [
+      {
+        "group": "RAJASTHAN",
+        "n": 4733,
+        "events": 3473,
+        "predicted_180d": 0.4371,
+        "observed_km_180d": 0.4192,
+        "abs_error_180d": 0.0179
+      },
+      {
+        "group": "MAHARASHTRA",
+        "n": 3069,
+        "events": 2193,
+        "predicted_180d": 0.3118,
+        "observed_km_180d": 0.4128,
+        "abs_error_180d": 0.101
+      },
+      {
+        "group": "GUJARAT",
+        "n": 2479,
+        "events": 1580,
+        "predicted_180d": 0.3365,
+        "observed_km_180d": 0.432,
+        "abs_error_180d": 0.0955
+      },
+      {
+        "group": "MADHYA PRADESH",
+        "n": 1747,
+        "events": 700,
+        "predicted_180d": 0.2187,
+        "observed_km_180d": 0.0824,
+        "abs_error_180d": 0.1363
+      },
+      {
+        "group": "KARNATAKA",
+        "n": 1477,
+        "events": 1090,
+        "predicted_180d": 0.4754,
+        "observed_km_180d": 0.5484,
+        "abs_error_180d": 0.073
+      },
+      {
+        "group": "UTTAR PRADESH",
+        "n": 1380,
+        "events": 800,
+        "predicted_180d": 0.3181,
+        "observed_km_180d": 0.3674,
+        "abs_error_180d": 0.0493
+      },
+      {
+        "group": "TAMIL NADU",
+        "n": 1376,
+        "events": 1049,
+        "predicted_180d": 0.4227,
+        "observed_km_180d": 0.6635,
+        "abs_error_180d": 0.2408
+      },
+      {
+        "group": "ANDHRA PRADESH",
+        "n": 1143,
+        "events": 913,
+        "predicted_180d": 0.4823,
+        "observed_km_180d": 0.7489,
+        "abs_error_180d": 0.2666
+      },
+      {
+        "group": "ODISHA",
+        "n": 957,
+        "events": 812,
+        "predicted_180d": 0.4432,
+        "observed_km_180d": 0.6604,
+        "abs_error_180d": 0.2172
+      },
+      {
+        "group": "TELANGANA",
+        "n": 807,
+        "events": 629,
+        "predicted_180d": 0.5058,
+        "observed_km_180d": 0.6617,
+        "abs_error_180d": 0.1559
+      },
+      {
+        "group": "JHARKHAND",
+        "n": 768,
+        "events": 589,
+        "predicted_180d": 0.6562,
+        "observed_km_180d": 0.7331,
+        "abs_error_180d": 0.0769
+      },
+      {
+        "group": "BIHAR",
+        "n": 673,
+        "events": 447,
+        "predicted_180d": 0.4007,
+        "observed_km_180d": 0.5854,
+        "abs_error_180d": 0.1847
+      },
+      {
+        "group": "CHHATTISGARH",
+        "n": 531,
+        "events": 320,
+        "predicted_180d": 0.2444,
+        "observed_km_180d": 0.1036,
+        "abs_error_180d": 0.1408
+      },
+      {
+        "group": "HARYANA",
+        "n": 490,
+        "events": 203,
+        "predicted_180d": 0.2605,
+        "observed_km_180d": 0.1531,
+        "abs_error_180d": 0.1074
+      },
+      {
+        "group": "PUNJAB",
+        "n": 490,
+        "events": 322,
+        "predicted_180d": 0.2806,
+        "observed_km_180d": 0.1612,
+        "abs_error_180d": 0.1194
+      }
+    ],
+    "error_by_district": [
+      {
+        "group": "Jodhpur",
+        "n": 1754,
+        "events": 1614,
+        "predicted_180d": 0.5342,
+        "observed_km_180d": 0.4966,
+        "abs_error_180d": 0.0376
+      },
+      {
+        "group": "Pune",
+        "n": 604,
+        "events": 445,
+        "predicted_180d": 0.2889,
+        "observed_km_180d": 0.3825,
+        "abs_error_180d": 0.0936
+      },
+      {
+        "group": "Bangalore",
+        "n": 364,
+        "events": 279,
+        "predicted_180d": 0.464,
+        "observed_km_180d": 0.6786,
+        "abs_error_180d": 0.2146
+      },
+      {
+        "group": "Bhilwara",
+        "n": 355,
+        "events": 246,
+        "predicted_180d": 0.4045,
+        "observed_km_180d": 0.4761,
+        "abs_error_180d": 0.0716
+      },
+      {
+        "group": "Mumbai Suburban",
+        "n": 349,
+        "events": 212,
+        "predicted_180d": 0.2746,
+        "observed_km_180d": 0.2521,
+        "abs_error_180d": 0.0225
+      },
+      {
+        "group": "Ahmadabad",
+        "n": 341,
+        "events": 292,
+        "predicted_180d": 0.4541,
+        "observed_km_180d": 0.7038,
+        "abs_error_180d": 0.2497
+      },
+      {
+        "group": "Bharuch",
+        "n": 322,
+        "events": 171,
+        "predicted_180d": 0.2485,
+        "observed_km_180d": 0.3665,
+        "abs_error_180d": 0.118
+      },
+      {
+        "group": "Kachchh",
+        "n": 320,
+        "events": 196,
+        "predicted_180d": 0.3234,
+        "observed_km_180d": 0.3625,
+        "abs_error_180d": 0.0391
+      },
+      {
+        "group": "Nagaur",
+        "n": 318,
+        "events": 235,
+        "predicted_180d": 0.4324,
+        "observed_km_180d": 0.4906,
+        "abs_error_180d": 0.0582
+      },
+      {
+        "group": "Rajsamand",
+        "n": 310,
+        "events": 245,
+        "predicted_180d": 0.4843,
+        "observed_km_180d": 0.6226,
+        "abs_error_180d": 0.1383
+      }
+    ]
+  },
+  "ph_assumption_test": [
+    {
+      "feature": "is_rajasthan",
+      "test_statistic": 851.46,
+      "p_value": 3.5e-187,
+      "violates_ph_at_005": true
+    },
+    {
+      "feature": "is_eia_b2",
+      "test_statistic": 664.59,
+      "p_value": 1.5e-146,
+      "violates_ph_at_005": true
+    },
+    {
+      "feature": "is_forest_clr",
+      "test_statistic": 310.97,
+      "p_value": 1.34e-69,
+      "violates_ph_at_005": true
+    },
+    {
+      "feature": "log_land_area_ha",
+      "test_statistic": 171.2,
+      "p_value": 4.05e-39,
+      "violates_ph_at_005": true
+    },
+    {
+      "feature": "has_forest",
+      "test_statistic": 95.71,
+      "p_value": 1.33e-22,
+      "violates_ph_at_005": true
+    },
+    {
+      "feature": "is_mp",
+      "test_statistic": 61.19,
+      "p_value": 5.18e-15,
+      "violates_ph_at_005": true
+    },
+    {
+      "feature": "is_new",
+      "test_statistic": 45.66,
+      "p_value": 1.41e-11,
+      "violates_ph_at_005": true
+    },
+    {
+      "feature": "log_cost_lakhs",
+      "test_statistic": 4.65,
+      "p_value": 0.031027,
+      "violates_ph_at_005": true
+    }
+  ],
+  "audit_summary": {
+    "n_csv_files": 36,
+    "n_unique_schemas": 13,
+    "n_raw_rows": 157067,
+    "n_deduplicated_rows": 157067,
+    "n_canonical_states": 36,
+    "n_raw_state_strings": 51,
+    "snapshot_date": "2026-10-21",
+    "date_range": [
+      "2022-09-05",
+      "2026-10-21"
+    ],
+    "status_counts_all_rows": {
+      "granted": 64048,
+      "delisted": 40894,
+      "pending": 27793,
+      "tor": 16640,
+      "withdrawn": 4572,
+      "rejected": 3120
+    },
+    "blank_status_rows_excluded": 5382,
+    "wildlife_wl_rows_all_blank": 3971,
+    "granted_missing_grant_date_excluded": 2790,
+    "granted_negative_duration_excluded": 18,
+    "cost_unit_errors_above_1e7_lakhs": 307,
+    "land_outliers_above_5e5_ha": 44,
+    "competing_risks_non_delisted": {
+      "granted": 64048,
+      "pending": 27793,
+      "tor": 16640,
+      "withdrawn": 4572,
+      "rejected": 3120
+    },
+    "missing_pct": {
+      "sector_project_category": 68.7,
+      "clearance_category": 22.9,
+      "eia_category_code": 26.5,
+      "org_legal_status": 48.8,
+      "land_area_ha": 0.4,
+      "cost_lakhs": 0.4
+    }
+  },
+  "baseline_warning": null,
+  "explanation_method": "Exact CoxPH Shapley additive log-hazard contributions: phi_i = beta_i * (x_i - mean_i)",
+  "limitations": [
+    "Schoenfeld residual tests show non-proportional hazards for state effects (e.g., Rajasthan), land area, and forest clearance tracks; CoxPH averages hazard ratios across time, so quartile calibration is also reported.",
+    "Cause-specific approval model: rejected (2.7%) and withdrawn (3.9%) proposals are excluded rather than treated as guaranteed future approvals (competing risks).",
+    "Wildlife (WL) proposals (3,971 rows) have blank status and zero grant dates upstream and are excluded.",
+    "Granted rows missing Grant Date (4.36%) and negative durations (18 rows) are excluded rather than mislabeled as censored pending.",
+    "Project Category (sector) is missing in 68.7% of raw rows; Description is used as fallback. Cost > 1e7 lakhs treated as unit error (missing).",
+    "Environmental approval does NOT indicate construction completion."
+  ],
+  "human_review_disclaimer": "Advisory Decision Support Only: Time-to-approval probabilities are statistical estimates from historical PARIVESH records (ODbL 1.0) and do not predict or dictate individual regulatory decisions. Mandatory human review applies.",
+  "rule_based_models": [
+    {
+      "name": "Dispute Hazard Index (DHI, Eq. 3.2)",
+      "type": "Rule-based score \u2014 NOT trained ML"
+    },
+    {
+      "name": "Agricultural Diversion Probability (Eq. 3.1)",
+      "type": "Rule-based score \u2014 NOT trained ML"
+    }
+  ]
+}

@@ -5,6 +5,7 @@ x-backend: &backend
   env_file: .env
   volumes:
     - ./backend/app:/srv/app
+    - ./backend/models:/srv/models
     - ./backend/corpus:/srv/corpus
     - ./workers:/srv/workers
     - ./tests:/srv/tests

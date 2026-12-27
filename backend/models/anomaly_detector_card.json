@@ -1,0 +1,18 @@
+{
+  "model_name": "PARIVESH Submission Data-Quality & Unit-Error Anomaly Detector (IsolationForest)",
+  "version": "v20261227_091840",
+  "trained_at": "2026-12-27T09:18:40.072360+00:00",
+  "dataset": "PARIVESH All-India (157,067 proposals, ODbL 1.0)",
+  "n_rows": 157067,
+  "contamination": 0.01,
+  "metrics": {
+    "flagged_anomalies_total": 1571,
+    "known_cost_unit_errors_above_1e7_lakhs": 307,
+    "cost_error_recall": 0.0977,
+    "known_land_outliers_above_5e5_ha": 44,
+    "land_outlier_recall": 0.4773,
+    "score_p01": -0.0,
+    "score_median": 0.2771
+  },
+  "usage": "Flags suspicious CSV/entry rows (e.g., Rupees entered instead of Lakhs) for human verification before ingestion."
+}

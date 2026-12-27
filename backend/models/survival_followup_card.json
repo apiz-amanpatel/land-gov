@@ -1,0 +1,106 @@
+{
+  "model_name": "PARIVESH Follow-Up Administrative Forms Survival Model (Form-4/6/7/13)",
+  "version": "v20261227_100303",
+  "trained_at": "2026-12-27T10:03:03.895122+00:00",
+  "forms_covered": [
+    "Transfer_Form7",
+    "Amendment_Form4",
+    "Extension_Form6",
+    "Corrigendum_Form13"
+  ],
+  "n_total": 8061,
+  "n_train": 2310,
+  "n_test": 2605,
+  "bins_days": [
+    [
+      1,
+      30
+    ],
+    [
+      31,
+      60
+    ],
+    [
+      61,
+      90
+    ],
+    [
+      91,
+      120
+    ],
+    [
+      121,
+      180
+    ],
+    [
+      181,
+      270
+    ],
+    [
+      271,
+      365
+    ]
+  ],
+  "metrics": {
+    "c_index_180d": 0.6002,
+    "calibration": [
+      {
+        "horizon_days": 90,
+        "predicted": 0.2609,
+        "observed_km": 0.4925,
+        "abs_error": 0.2316
+      },
+      {
+        "horizon_days": 180,
+        "predicted": 0.5598,
+        "observed_km": 0.7566,
+        "abs_error": 0.1968
+      },
+      {
+        "horizon_days": 365,
+        "predicted": 0.8084,
+        "observed_km": 0.9002,
+        "abs_error": 0.0918
+      }
+    ],
+    "per_form_comparison": [
+      {
+        "form_type": "Transfer_Form7",
+        "n": 1161,
+        "obs_180d": 0.7399,
+        "dedicated_pred_180d": 0.6216,
+        "dedicated_err_180d": 0.1183,
+        "pooled_hgb_err_180d": 0.1149,
+        "improved_vs_pooled": false
+      },
+      {
+        "form_type": "Extension_Form6",
+        "n": 679,
+        "obs_180d": 0.7541,
+        "dedicated_pred_180d": 0.4082,
+        "dedicated_err_180d": 0.3458,
+        "pooled_hgb_err_180d": 0.3429,
+        "improved_vs_pooled": false
+      },
+      {
+        "form_type": "Amendment_Form4",
+        "n": 507,
+        "obs_180d": 0.7416,
+        "dedicated_pred_180d": 0.5713,
+        "dedicated_err_180d": 0.1703,
+        "pooled_hgb_err_180d": 0.1771,
+        "improved_vs_pooled": true
+      },
+      {
+        "form_type": "Corrigendum_Form13",
+        "n": 258,
+        "obs_180d": 0.8682,
+        "dedicated_pred_180d": 0.6582,
+        "dedicated_err_180d": 0.21,
+        "pooled_hgb_err_180d": 0.2159,
+        "improved_vs_pooled": true
+      }
+    ]
+  },
+  "human_review_disclaimer": "Advisory Decision Support Only: Time-to-approval probabilities are statistical estimates from historical PARIVESH records (ODbL 1.0) and do not predict or dictate individual regulatory decisions. Mandatory human review applies."
+}
