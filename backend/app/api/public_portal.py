@@ -3,7 +3,7 @@
 Rules:
 - Zero owner names or personal data exposed publicly.
 - Court cases / disputes always masked as "hidden for your role".
-- Guideline value calculator uses ONLY uploaded official published rates (never invents rates).
+- Guideline value calculator uses ONLY uploaded published/indicative rates (never invents rates for missing villages).
 - Redis rate limiting + honeypot spam protection on public write endpoints.
 """
 
@@ -230,7 +230,6 @@ async def know_your_land(
     if not parcel:
         raise HTTPException(status_code=404, detail="No matching Indore parcel found.")
 
-    # Real Sentinel-2 NDVI observation for village
     ndvi_obs = (
         await db.execute(
             text(
@@ -246,7 +245,6 @@ async def know_your_land(
         )
     ).mappings().first()
 
-    # Latest real climate observation
     climate = (
         await db.execute(
             text(
@@ -260,7 +258,6 @@ async def know_your_land(
         )
     ).mappings().first()
 
-    # Nearby real OSM infrastructure (within 1 km) & demo pilot sites (within 5 km)
     nearby_infra = (
         await db.execute(
             text(
@@ -268,8 +265,8 @@ async def know_your_land(
                 SELECT layer_type, name, is_mock, distance_m
                 FROM (
                     SELECT DISTINCT ON (sl.layer_type, LOWER(COALESCE(sl.name, '')))
-                           sl.layer_type, sl.name, sl.is_mock,
-                           ROUND(ST_Distance(lp.centroid::geography, sl.geometry::geography)::numeric, 0) AS distance_m
+                        sl.layer_type, sl.name, sl.is_mock,
+                        ROUND(ST_Distance(lp.centroid::geography, sl.geometry::geography)::numeric, 0) AS distance_m
                     FROM land_parcels lp, spatial_layers sl
                     WHERE lp.parcel_id = CAST(:pid AS uuid)
                       AND sl.is_mock = FALSE
@@ -433,8 +430,8 @@ async def is_my_land_affected(
                 SELECT layer_type, name, is_mock, distance_m
                 FROM (
                     SELECT DISTINCT ON (sl.layer_type, LOWER(COALESCE(sl.name, '')))
-                           sl.layer_type, sl.name, sl.is_mock,
-                           ROUND(ST_Distance(lp.centroid::geography, sl.geometry::geography)::numeric, 0) AS distance_m
+                        sl.layer_type, sl.name, sl.is_mock,
+                        ROUND(ST_Distance(lp.centroid::geography, sl.geometry::geography)::numeric, 0) AS distance_m
                     FROM land_parcels lp, spatial_layers sl
                     WHERE lp.parcel_id = CAST(:pid AS uuid)
                       AND sl.layer_type IN ('ROAD', 'CANAL')
@@ -497,7 +494,7 @@ async def list_guideline_rates(db: AsyncSession = Depends(get_db)):
                 SELECT rate_id::text AS rate_id, village, land_use, rate_per_sqm_inr,
                        stamp_duty_pct, registration_fee_pct, effective_date, source, is_demo
                 FROM guideline_rates
-                ORDER BY effective_date DESC, village ASC, land_use ASC
+                ORDER BY is_demo ASC, effective_date DESC, village ASC, land_use ASC
                 """
             )
         )
@@ -573,7 +570,7 @@ async def calculate_guideline_value(
     payload: CalculatorRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    """Strictly uses uploaded guideline_rates — never invents official rates."""
+    """Strictly uses uploaded guideline_rates — prefers official (is_demo=FALSE) over indicative demo, never invents missing villages."""
     row = (
         await db.execute(
             text(
@@ -583,7 +580,7 @@ async def calculate_guideline_value(
                 FROM guideline_rates
                 WHERE LOWER(village) LIKE LOWER(:v)
                   AND UPPER(land_use) = UPPER(:lu)
-                ORDER BY effective_date DESC
+                ORDER BY is_demo ASC, effective_date DESC
                 LIMIT 1
                 """
             ),
@@ -777,15 +774,73 @@ async def public_research_library(db: AsyncSession = Depends(get_db)):
     }
 
 
+@router.get("/library/{doc_id}")
+async def get_public_library_document(
+    doc_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Return full readable text (from document_chunks) for a single public library document."""
+    doc = (
+        await db.execute(
+            text(
+                """
+                SELECT doc_id::text AS doc_id, title, doc_type, source_url,
+                       publication_date, COALESCE(data_source, 'DEMO') AS data_source,
+                       COALESCE(is_demo, TRUE) AS is_demo,
+                       summary_en, summary_hi
+                FROM documents
+                WHERE doc_id::text = :did AND is_public = TRUE
+                """
+            ),
+            {"did": doc_id},
+        )
+    ).mappings().first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Public library document not found.")
+
+    chunks = (
+        await db.execute(
+            text(
+                """
+                SELECT chunk_index, section_ref, content
+                FROM document_chunks
+                WHERE doc_id::text = :did
+                ORDER BY chunk_index ASC
+                LIMIT 100
+                """
+            ),
+            {"did": doc_id},
+        )
+    ).mappings().all()
+
+    return {
+        "notice": PUBLIC_NOTICE,
+        "document": {
+            **dict(doc),
+            "publication_date": doc["publication_date"].isoformat() if doc["publication_date"] else None,
+            "badge": "DEMO" if doc["is_demo"] else "REAL",
+        },
+        "sections": [
+            {
+                "chunk_index": int(c["chunk_index"]),
+                "section_ref": c["section_ref"] or f"Section {int(c['chunk_index']) + 1}",
+                "content": c["content"],
+            }
+            for c in chunks
+        ],
+    }
+
+
 @router.get("/datasets")
 async def public_open_datasets(db: AsyncSession = Depends(get_db)):
     rows = (
         await db.execute(
             text(
                 """
-                SELECT dataset_id::text AS dataset_id, name, source, format, sha256, created_at
+                SELECT dataset_id::text AS dataset_id, name, source, format, sha256,
+                       COALESCE(is_demo, TRUE) AS is_demo, created_at
                 FROM datasets
-                ORDER BY created_at DESC
+                ORDER BY COALESCE(is_demo, TRUE) ASC, created_at DESC
                 LIMIT 50
                 """
             )
@@ -798,7 +853,7 @@ async def public_open_datasets(db: AsyncSession = Depends(get_db)):
             {
                 **dict(r),
                 "created_at": r["created_at"].isoformat() if r["created_at"] else None,
-                "badge": "DEMO",
+                "badge": "DEMO" if r["is_demo"] else "REAL",
             }
             for r in rows
         ],

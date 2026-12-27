@@ -1,5 +1,6 @@
 """Phase 3: AI Research Assistant, Role/Location Recommendations & Bilingual Summaries (Indore District)."""
 
+import logging
 import os
 import re
 from typing import Any
@@ -10,9 +11,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.user import User
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["assistant"])
 
@@ -37,6 +41,39 @@ def _tokenize(text_val: str) -> set[str]:
     return {t for t in re.findall(r"[a-z0-9]{3,}", text_val.lower())}
 
 
+def _resolve_llm_config() -> tuple[str, str, str]:
+    """Return (api_key, endpoint, chat_model) preferring GEMINI_API_KEY, then GROK/XAI, then OPENAI."""
+    gemini_key = (settings.gemini_api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
+    grok_key = (
+        settings.grok_api_key
+        or settings.xai_api_key
+        or os.environ.get("GROK_API_KEY", "")
+        or os.environ.get("XAI_API_KEY", "")
+    ).strip()
+    openai_key = (settings.openai_api_key or os.environ.get("OPENAI_API_KEY", "")).strip()
+    configured_model = (settings.chat_model or os.environ.get("CHAT_MODEL", "")).strip()
+
+    if gemini_key:
+        return (
+            gemini_key,
+            "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+            configured_model or "gemini-2.5-flash",
+        )
+    if grok_key:
+        return (
+            grok_key,
+            "https://api.x.ai/v1/chat/completions",
+            configured_model or "grok-3-mini",
+        )
+    if openai_key:
+        return (
+            openai_key,
+            "https://api.openai.com/v1/chat/completions",
+            configured_model or "gpt-4o-mini",
+        )
+    return "", "", ""
+
+
 @router.post("/assistant/synthesize")
 async def synthesize_literature(
     payload: SynthesizeRequest,
@@ -44,7 +81,8 @@ async def synthesize_literature(
     current_user: User = Depends(get_current_user),
 ):
     """Synthesize stored repository documents with inline citations.
-    Uses OPENAI_API_KEY if configured in .env; otherwise runs deterministic no-key extractive mode.
+    Uses GEMINI_API_KEY, GROK_API_KEY, or OPENAI_API_KEY if configured in .env;
+    otherwise runs deterministic no-key extractive mode.
     Returns 'not enough evidence' when stored sources are weak or unmatched.
     """
     q_tokens = _tokenize(payload.question)
@@ -113,10 +151,10 @@ async def synthesize_literature(
         for score, _, r in top_hits
     ]
 
-    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
-    chat_model = os.environ.get("CHAT_MODEL", "gpt-4o-mini").strip()
+    api_key, endpoint, chat_model = _resolve_llm_config()
+    llm_error: str | None = None
 
-    if api_key:
+    if api_key and endpoint:
         context_block = "\n\n".join(
             f"[{i + 1}] {c['title']} ({c['doc_type']}): {c['excerpt']}"
             for i, c in enumerate(citations)
@@ -124,7 +162,7 @@ async def synthesize_literature(
         try:
             async with httpx.AsyncClient(timeout=20.0) as client:
                 resp = await client.post(
-                    "https://api.openai.com/v1/chat/completions",
+                    endpoint,
                     headers={"Authorization": f"Bearer {api_key}"},
                     json={
                         "model": chat_model,
@@ -154,8 +192,9 @@ async def synthesize_literature(
                 "citations": citations,
                 "disclaimer": "Grounded strictly in stored repository documents.",
             }
-        except Exception:
-            pass
+        except Exception as exc:
+            llm_error = f"{type(exc).__name__}: {str(exc)[:140]}"
+            logger.warning("LLM synthesis failed for model=%s: %s", chat_model, llm_error)
 
     bullets = [
         f"[{i + 1}] {c['title']} ({c['doc_type']}): {c['excerpt']}"
@@ -165,12 +204,17 @@ async def synthesize_literature(
         "Extractive synthesis from stored repository documents (no-key mode):\n"
         + "\n".join(bullets)
     )
+    disclaimer = (
+        f"Fallback extractive mode (LLM '{chat_model}' failed: {llm_error}). Only stored excerpts are returned."
+        if llm_error
+        else "Deterministic extractive mode (no LLM key configured). Only stored excerpts are returned."
+    )
     return {
         "mode": "EXTRACTIVE_NO_KEY",
         "sufficient_evidence": True,
         "answer": extractive_answer,
         "citations": citations,
-        "disclaimer": "Deterministic extractive mode (no LLM key configured). Only stored excerpts are returned.",
+        "disclaimer": disclaimer,
     }
 
 

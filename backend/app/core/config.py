@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     s3_bucket: str = ""
 
     embedding_provider: str = "hash"
+    gemini_api_key: str = ""
+    grok_api_key: str = ""
+    xai_api_key: str = ""
     openai_api_key: str = ""
     chat_model: str = ""
 

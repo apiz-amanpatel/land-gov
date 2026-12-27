@@ -22,6 +22,29 @@ CONSTRUCTION_NOTICE = (
 )
 
 
+def _shorten_sector_label(raw: str | None) -> str:
+    """Normalize verbose PARIVESH form/sector strings into clean, non-overlapping chart labels."""
+    s = (raw or "Unspecified").strip()
+    low = s.lower()
+    if "minor minerals" in low or "mine lease" in low:
+        return "Mining (Minor Minerals)"
+    if "mining of minerals" in low:
+        return "Mining of Minerals"
+    if "building" in low or "construction" in low:
+        return "Building & Construction"
+    if "re-diversion" in low or "overhead" in low or "pipeline" in low or "ofc" in low:
+        return "Linear Infra / Re-Diversion"
+    if "forest clearance" in low:
+        return "Forest Clearance"
+    if "environment clearance form" in low:
+        return "EC Application Form"
+    if "industrial" in low:
+        return "Industrial Projects"
+    if len(s) > 28:
+        return s[:25].rstrip() + "..."
+    return s
+
+
 class ConstructionProgressCreate(BaseModel):
     progress_status: str = Field(..., pattern="^(NOT_STARTED|ONGOING|COMPLETED|HALTED)$")
     source_name: str = Field(..., min_length=3, max_length=200)
@@ -179,12 +202,27 @@ async def projects_analytics(
             params,
         )
     ).mappings().all()
-    by_sector = (
+    by_sector_raw = (
         await db.execute(
             text(f"SELECT sector, COUNT(*) AS cnt FROM env_projects {where_sql} GROUP BY sector ORDER BY cnt DESC LIMIT 10"),
             params,
         )
     ).mappings().all()
+
+    # Aggregate into clean, non-overlapping sector labels for horizontal bar charts
+    merged_sectors: dict[str, dict[str, Any]] = {}
+    for r in by_sector_raw:
+        short = _shorten_sector_label(r["sector"])
+        if short not in merged_sectors:
+            merged_sectors[short] = {
+                "sector": short,
+                "full_sector": r["sector"],
+                "count": int(r["cnt"]),
+            }
+        else:
+            merged_sectors[short]["count"] += int(r["cnt"])
+    by_sector = sorted(merged_sectors.values(), key=lambda x: x["count"], reverse=True)[:8]
+
     by_year = (
         await db.execute(
             text(
@@ -207,7 +245,7 @@ async def projects_analytics(
         "licence": "ODbL 1.0",
         "notice": CONSTRUCTION_NOTICE,
         "by_status": [{"status": r["status"], "count": int(r["cnt"])} for r in by_status],
-        "by_sector": [{"sector": r["sector"], "count": int(r["cnt"])} for r in by_sector],
+        "by_sector": by_sector,
         "by_year": [{"year": int(r["year"]), "count": int(r["cnt"])} for r in by_year],
     }
 

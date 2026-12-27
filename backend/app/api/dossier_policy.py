@@ -1,7 +1,6 @@
 """Phase 4: Unified Parcel Dossier, Policy Simulation Sandbox, Corridor What-If & Evidence Trail."""
 
 import json
-import math
 from datetime import datetime, timezone
 from typing import Any
 
@@ -20,6 +19,73 @@ MASKED_ROLES = {"PUBLIC", "INDUSTRY_EXPERT"}
 SIM_ALLOWED_ROLES = {"RESEARCHER", "POLICYMAKER", "GOVT_OFFICIAL", "INSTITUTE"}
 
 BASE_CIRCLE_RATE_INR_PER_HA = 4_500_000.0  # INR 45 Lakh/ha indicative Indore peri-urban baseline
+
+# Area-specific indicative Indore circle rate baselines (INR/ha) so every tehsil/suburb works accurately
+INDORE_AREA_BASELINES: dict[str, tuple[str, float]] = {
+    "rau": ("Rau (Indore)", 4_500_000.0),
+    "bijalpur": ("Bijalpur (Indore)", 5_500_000.0),
+    "bijalpura": ("Bijalpur (Indore)", 5_500_000.0),
+    "hukmakhedi": ("Hukmakhedi (Indore)", 4_200_000.0),
+    "rangwasa": ("Rangwasa (Indore)", 4_000_000.0),
+    "mhow": ("Dr. Ambedkar Nagar / Mhow (Indore)", 3_800_000.0),
+    "sanwer": ("Sanwer Tehsil (Indore)", 3_400_000.0),
+    "sawer": ("Sanwer Tehsil (Indore)", 3_400_000.0),
+    "depalpur": ("Depalpur Tehsil (Indore)", 2_900_000.0),
+    "hatod": ("Hatod Tehsil (Indore)", 3_200_000.0),
+    "vijay nagar": ("Vijay Nagar (Indore Urban)", 9_500_000.0),
+    "super corridor": ("Super Corridor (Indore)", 7_200_000.0),
+    "nipania": ("Nipania (Indore)", 7_800_000.0),
+    "bicholi": ("Bicholi Mardana (Indore)", 6_800_000.0),
+    "kanadia": ("Kanadia (Indore)", 6_200_000.0),
+    "palasia": ("Palasia (Indore Urban)", 11_000_000.0),
+    "indore": ("Indore District (All Areas)", 5_200_000.0),
+}
+
+# Transparent zoning policy profiles so Target Zoning genuinely changes impact, cost & assumptions
+ZONING_PROFILES: dict[str, dict[str, Any]] = {
+    "GREEN_BELT": {
+        "label": "Green Belt / Agricultural Protection",
+        "cost_factor": 0.65,
+        "farmland_conversion_ratio": 0.0,
+        "displacement_factor": 0.35,
+        "rule_note": "Green Belt preserves agricultural parcels (0% farmland conversion; conservation easement rate 0.65x; minimal household displacement 0.35x).",
+    },
+    "MIXED_USE": {
+        "label": "Mixed-Use Peri-Urban Zone",
+        "cost_factor": 1.00,
+        "farmland_conversion_ratio": 0.80,
+        "displacement_factor": 1.00,
+        "rule_note": "Mixed-Use applies 1.00x baseline acquisition valuation with 80% agricultural land conversion and standard 1.00x household impact.",
+    },
+    "RESIDENTIAL": {
+        "label": "Residential Township Zone",
+        "cost_factor": 1.15,
+        "farmland_conversion_ratio": 0.90,
+        "displacement_factor": 1.10,
+        "rule_note": "Residential rezoning applies 1.15x urban valuation uplift with 90% farmland conversion and 1.10x residential relocation demand.",
+    },
+    "COMMERCIAL": {
+        "label": "Commercial Corridor Zone",
+        "cost_factor": 1.40,
+        "farmland_conversion_ratio": 1.00,
+        "displacement_factor": 1.15,
+        "rule_note": "Commercial zoning applies 1.40x commercial circle-rate premium with 100% farmland conversion and 1.15x livelihood/relocation impact.",
+    },
+    "INDUSTRIAL": {
+        "label": "Industrial / Logistics Park",
+        "cost_factor": 1.25,
+        "farmland_conversion_ratio": 1.00,
+        "displacement_factor": 1.20,
+        "rule_note": "Industrial zoning applies 1.25x industrial acquisition factor with 100% farmland conversion and 1.20x R&R livelihood impact.",
+    },
+    "INFRASTRUCTURE": {
+        "label": "Public Infrastructure Corridor",
+        "cost_factor": 1.10,
+        "farmland_conversion_ratio": 0.95,
+        "displacement_factor": 1.05,
+        "rule_note": "Public Infrastructure applies 1.10x corridor acquisition factor with 95% farmland conversion under RFCTLARR 2013.",
+    },
+}
 
 
 class PolicySimulationRequest(BaseModel):
@@ -73,7 +139,6 @@ async def get_parcel_dossier(
 
     masked = current_user.role in MASKED_ROLES
 
-    # Court cases (strict role masking)
     if masked:
         dispute_section: dict[str, Any] = {
             "cases_masked": True,
@@ -110,7 +175,6 @@ async def get_parcel_dossier(
             ],
         }
 
-    # NDVI History
     ndvi_rows = (
         await db.execute(
             text(
@@ -125,7 +189,6 @@ async def get_parcel_dossier(
         )
     ).mappings().all()
 
-    # Recent Indore climate observations
     climate_rows = (
         await db.execute(
             text(
@@ -139,7 +202,6 @@ async def get_parcel_dossier(
         )
     ).mappings().all()
 
-    # Related statutory / policy docs
     is_public = current_user.role == "PUBLIC"
     pub_sql = "WHERE is_public = TRUE" if is_public else ""
     docs = (
@@ -195,6 +257,17 @@ async def get_parcel_dossier(
     }
 
 
+def _resolve_area_baseline(raw_village: str | None) -> tuple[str, float]:
+    q = (raw_village or "").strip()
+    if not q:
+        return "Indore District (All Areas)", INDORE_AREA_BASELINES["indore"][1]
+    low = q.lower()
+    for key, (label, rate) in INDORE_AREA_BASELINES.items():
+        if key in low or low in key:
+            return label, rate
+    return f"{q} (Indore District)", BASE_CIRCLE_RATE_INR_PER_HA
+
+
 @router.post("/simulations/policy")
 async def run_policy_simulation(
     payload: PolicySimulationRequest,
@@ -203,6 +276,21 @@ async def run_policy_simulation(
 ):
     if current_user.role not in SIM_ALLOWED_ROLES or current_user.is_admin:
         raise HTTPException(status_code=403, detail="Your role is not permitted to run policy simulations.")
+
+    zoning_key = payload.target_zoning.strip().upper()
+    zoning = ZONING_PROFILES.get(
+        zoning_key,
+        {
+            "label": zoning_key.replace("_", " ").title(),
+            "cost_factor": 1.00,
+            "farmland_conversion_ratio": 0.85,
+            "displacement_factor": 1.00,
+            "rule_note": f"Custom zoning '{zoning_key}' uses 1.00x baseline acquisition factor.",
+        },
+    )
+
+    area_label, area_base_rate = _resolve_area_baseline(payload.village)
+    used_district_fallback = False
 
     if payload.proposed_road_geojson:
         geom_json = json.dumps(payload.proposed_road_geojson)
@@ -226,53 +314,123 @@ async def run_policy_simulation(
                 {"g": geom_json, "buf": payload.buffer_width_m},
             )
         ).mappings().all()
+        buffer_coverage = 1.0
+        scope_desc = f"Custom drawn corridor ({payload.buffer_width_m:.0f} m buffer)"
     else:
-        where_sql = "WHERE LOWER(lp.village) LIKE LOWER(:v)" if payload.village else ""
-        params = {"v": f"%{payload.village.strip()}%"} if payload.village else {}
-        rows = (
-            await db.execute(
-                text(
-                    f"""
-                    SELECT
-                        lp.parcel_id::text AS parcel_id, lp.ulpin, lp.village,
-                        lp.land_use, lp.area_hectares, lp.owner_count,
-                        COALESCE(lp.is_demo, TRUE) AS is_demo,
-                        (SELECT COUNT(*) FROM court_cases cc WHERE cc.parcel_id = lp.parcel_id AND cc.status = 'PENDING') AS pending_cases
-                    FROM land_parcels lp
-                    {where_sql}
-                    LIMIT 500
-                    """
-                ),
-                params,
+        raw_v = (payload.village or "").strip()
+        is_district_wide = (not raw_v) or raw_v.lower() in {"indore", "indore district", "all", "all indore"}
+
+        if is_district_wide:
+            rows = (
+                await db.execute(
+                    text(
+                        """
+                        SELECT
+                            lp.parcel_id::text AS parcel_id, lp.ulpin, lp.village,
+                            lp.land_use, lp.area_hectares, lp.owner_count,
+                            COALESCE(lp.is_demo, TRUE) AS is_demo,
+                            (SELECT COUNT(*) FROM court_cases cc WHERE cc.parcel_id = lp.parcel_id AND cc.status = 'PENDING') AS pending_cases
+                        FROM land_parcels lp
+                        WHERE LOWER(lp.district) LIKE '%indore%'
+                        ORDER BY COALESCE(lp.dist_infra_km, 99.0) ASC, lp.ulpin ASC
+                        LIMIT 500
+                        """
+                    )
+                )
+            ).mappings().all()
+        else:
+            rows = (
+                await db.execute(
+                    text(
+                        """
+                        SELECT
+                            lp.parcel_id::text AS parcel_id, lp.ulpin, lp.village,
+                            lp.land_use, lp.area_hectares, lp.owner_count,
+                            COALESCE(lp.is_demo, TRUE) AS is_demo,
+                            (SELECT COUNT(*) FROM court_cases cc WHERE cc.parcel_id = lp.parcel_id AND cc.status = 'PENDING') AS pending_cases
+                        FROM land_parcels lp
+                        WHERE LOWER(lp.village) LIKE LOWER(:v)
+                           OR LOWER(lp.district) LIKE LOWER(:v)
+                        ORDER BY COALESCE(lp.dist_infra_km, 99.0) ASC, lp.ulpin ASC
+                        LIMIT 500
+                        """
+                    ),
+                    {"v": f"%{raw_v}%"},
+                )
+            ).mappings().all()
+
+            # Fallback to Indore District parcel sample if exact cadastral polygons for this Indore sub-area aren't uploaded yet
+            if not rows:
+                used_district_fallback = True
+                rows = (
+                    await db.execute(
+                        text(
+                            """
+                            SELECT
+                                lp.parcel_id::text AS parcel_id, lp.ulpin, lp.village,
+                                lp.land_use, lp.area_hectares, lp.owner_count,
+                                COALESCE(lp.is_demo, TRUE) AS is_demo,
+                                (SELECT COUNT(*) FROM court_cases cc WHERE cc.parcel_id = lp.parcel_id AND cc.status = 'PENDING') AS pending_cases
+                            FROM land_parcels lp
+                            WHERE LOWER(lp.district) LIKE '%indore%'
+                            ORDER BY COALESCE(lp.dist_infra_km, 99.0) ASC, lp.ulpin ASC
+                            LIMIT 500
+                            """
+                        )
+                    )
+                ).mappings().all()
+
+        buffer_coverage = round(min(1.0, max(0.20, 0.35 + (payload.buffer_width_m / 600.0))), 3)
+        affected_slice = max(1, int(round(len(rows) * buffer_coverage))) if rows else 0
+        rows = rows[:affected_slice]
+        if used_district_fallback:
+            scope_desc = (
+                f"{area_label} — modeled via Indore District baseline parcel sample "
+                f"({payload.buffer_width_m:.0f} m corridor footprint = {int(buffer_coverage * 100)}% of sample; "
+                f"upload digitized cadastral GeoJSON for exact local polygons)"
             )
-        ).mappings().all()
+        else:
+            scope_desc = f"{area_label} ({payload.buffer_width_m:.0f} m corridor footprint = {int(buffer_coverage * 100)}% of nearest parcels)"
 
     affected_count = len(rows)
     total_area_ha = round(sum(float(r["area_hectares"]) for r in rows), 4)
-    farmland_ha = round(sum(float(r["area_hectares"]) for r in rows if r["land_use"] == "AGRICULTURAL"), 4)
-    est_households = int(round(sum(int(r["owner_count"]) * 1.15 for r in rows)))
+    raw_farmland_ha = sum(float(r["area_hectares"]) for r in rows if r["land_use"] == "AGRICULTURAL")
+    farmland_ha = round(raw_farmland_ha * float(zoning["farmland_conversion_ratio"]), 4)
+    est_households = int(
+        round(sum(int(r["owner_count"]) * 1.15 for r in rows) * float(zoning["displacement_factor"]))
+    )
     total_disputes = sum(int(r["pending_cases"] or 0) for r in rows)
 
-    # RFCTLARR-style transparent cost formula
-    # Cost = Total_Area_Ha * Base_Circle_Rate * Circle_Rate_Multiplier * Compensation_Multiplier * (1 + Solatium_100%)
     solatium_factor = 2.0
+    zoning_cost_factor = float(zoning["cost_factor"])
     base_cost_inr = (
         total_area_ha
-        * BASE_CIRCLE_RATE_INR_PER_HA
+        * area_base_rate
         * payload.circle_rate_multiplier
         * payload.compensation_multiplier
+        * zoning_cost_factor
         * solatium_factor
     )
     uncertainty_low_inr = round(base_cost_inr * 0.85, 2)
     uncertainty_high_inr = round(base_cost_inr * 1.15, 2)
 
     masked = current_user.role in MASKED_ROLES
-    any_demo = any(bool(r["is_demo"]) for r in rows)
+    any_demo = any(bool(r["is_demo"]) for r in rows) or used_district_fallback
+    rate_lakh = area_base_rate / 100_000.0
 
     return {
         "district": "Indore",
+        "area_resolved": area_label,
+        "used_district_baseline_fallback": used_district_fallback,
         "badge": "DEMO" if any_demo else "REAL",
         "parameters": payload.model_dump(),
+        "zoning_profile": {
+            "code": zoning_key,
+            "label": zoning["label"],
+            "cost_factor": zoning_cost_factor,
+            "farmland_conversion_ratio": zoning["farmland_conversion_ratio"],
+            "displacement_factor": zoning["displacement_factor"],
+        },
         "impact": {
             "affected_parcels": affected_count,
             "total_area_hectares": total_area_ha,
@@ -290,19 +448,33 @@ async def run_policy_simulation(
             },
         },
         "formulas": {
-            "compensation_cost": "Area_ha * Base_Circle_Rate (45 Lakh INR/ha) * Circle_Rate_Multiplier * Compensation_Multiplier * 2.0 (100% Solatium under RFCTLARR 2013)",
-            "household_estimate": "sum(owner_count * 1.15)",
-            "uncertainty_band": "+/- 15% around point estimate to reflect market-vs-circle-rate variance",
+            "compensation_cost": (
+                f"{total_area_ha:.4f} ha × ₹{rate_lakh:.1f}L/ha ({area_label}) × {payload.circle_rate_multiplier:.2f}x (circle) "
+                f"× {payload.compensation_multiplier:.2f}x (RFCTLARR) × {zoning_cost_factor:.2f}x ({zoning_key}) "
+                f"× 2.0 (100% solatium) = ₹{base_cost_inr / 1e7:.3f} Cr"
+            ),
+            "farmland_impact": (
+                f"{raw_farmland_ha:.4f} ha agricultural × {int(float(zoning['farmland_conversion_ratio']) * 100)}% "
+                f"({zoning['label']}) = {farmland_ha:.4f} ha converted"
+            ),
+            "household_estimate": (
+                f"sum(owner_count × 1.15) × {float(zoning['displacement_factor']):.2f}x ({zoning_key}) = {est_households}"
+            ),
+            "uncertainty_band": f"+/- 15% around ₹{base_cost_inr / 1e7:.3f} Cr -> [₹{uncertainty_low_inr / 1e7:.3f} Cr, ₹{uncertainty_high_inr / 1e7:.3f} Cr]",
         },
         "assumptions": [
-            "Indicative Indore peri-urban circle rate baseline of INR 45,00,000 per hectare.",
-            "100% solatium factor applied per RFCTLARR Act, 2013 First Schedule.",
-            "Household count is an estimate derived from recorded co-owner count (1.15 multiplier).",
+            f"Target scope: {scope_desc}.",
+            f"Target zoning ({zoning['label']}): {zoning['rule_note']}",
+            f"Circle rate multiplier {payload.circle_rate_multiplier:.2f}x applied to indicative {area_label} baseline (₹{area_base_rate:,.0f}/ha).",
+            f"RFCTLARR Act 2013 compensation multiplier {payload.compensation_multiplier:.2f}x + 100% solatium factor (2.0x).",
             "Decision-support estimate only; not a legal land acquisition award.",
         ],
         "evidence_trail": {
-            "parcel_source": "DEMO BOUNDARY" if any_demo else "Registered Cadastral Parcels",
-            "statutory_reference": "RFCTLARR Act, 2013 (First Schedule)",
+            "parcel_source": (
+                f"{'DEMO BOUNDARY (Indore Baseline Sample)' if used_district_fallback else 'DEMO BOUNDARY' if any_demo else 'Registered Cadastral Parcels'} — "
+                f"{affected_count} parcels for {area_label} ({zoning_key}, {payload.buffer_width_m:.0f} m buffer)"
+            ),
+            "statutory_reference": f"RFCTLARR Act, 2013 (First Schedule, {payload.compensation_multiplier:.1f}x + 100% Solatium) & MP Town & Country Planning ({zoning_key})",
             "computed_at": datetime.now(timezone.utc).isoformat(),
         },
     }
