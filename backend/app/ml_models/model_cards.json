@@ -1,0 +1,227 @@
+{
+ "data": {
+  "source": "PARIVESH via github.com/planemad/india-environmental-approvals",
+  "licence": "ODbL 1.0",
+  "rows": 157067,
+  "snapshot": "2026-10-21",
+  "outcomes": {
+   "granted": 80676,
+   "unknown": 49130,
+   "open": 22176,
+   "rejected": 5085
+  },
+  "trained_on": "2026-12-27"
+ },
+ "grant_within_180": {
+  "train_rows": 56348,
+  "test": {
+   "n": 23866,
+   "positive_rate": 0.5974,
+   "auc": 0.757,
+   "brier": 0.2092,
+   "mean_predicted": 0.4483
+  },
+  "baseline_sector_state": {
+   "n": 23866,
+   "positive_rate": 0.5974,
+   "auc": 0.7639,
+   "brier": 0.2062,
+   "mean_predicted": 0.44
+  },
+  "train_period": [
+   "2022-09-05",
+   "2024-11-04"
+  ],
+  "test_period": [
+   "2025-05-04",
+   "2026-04-24"
+  ],
+  "madhya_pradesh": {
+   "n": 1616,
+   "positive_rate": 0.4406,
+   "auc": 0.6953,
+   "brier": 0.206,
+   "mean_predicted": 0.4127
+  },
+  "indore": {
+   "n": 35,
+   "positive_rate": 0.4571,
+   "auc": 0.602,
+   "brier": 0.2458,
+   "mean_predicted": 0.5474
+  },
+  "calibration": [
+   {
+    "predicted": 0.045,
+    "observed": 0.111,
+    "n": 4773
+   },
+   {
+    "predicted": 0.31,
+    "observed": 0.662,
+    "n": 4773
+   },
+   {
+    "predicted": 0.493,
+    "observed": 0.669,
+    "n": 4773
+   },
+   {
+    "predicted": 0.625,
+    "observed": 0.722,
+    "n": 4773
+   },
+   {
+    "predicted": 0.769,
+    "observed": 0.822,
+    "n": 4774
+   }
+  ],
+  "beats_baseline": false,
+  "purged_split": true,
+  "auc_if_delisted_counted_as_not_granted": 0.7599
+ },
+ "grant_within_365": {
+  "train_rows": 27059,
+  "test": {
+   "n": 20597,
+   "positive_rate": 0.7011,
+   "auc": 0.7479,
+   "brier": 0.1785,
+   "mean_predicted": 0.6066
+  },
+  "baseline_sector_state": {
+   "n": 20597,
+   "positive_rate": 0.7011,
+   "auc": 0.7824,
+   "brier": 0.1568,
+   "mean_predicted": 0.6264
+  },
+  "train_period": [
+   "2022-09-05",
+   "2023-12-18"
+  ],
+  "test_period": [
+   "2024-12-18",
+   "2025-10-21"
+  ],
+  "madhya_pradesh": {
+   "n": 1778,
+   "positive_rate": 0.6721,
+   "auc": 0.7026,
+   "brier": 0.1731,
+   "mean_predicted": 0.6786
+  },
+  "indore": {
+   "n": 44,
+   "positive_rate": 0.8182,
+   "auc": 0.3576,
+   "brier": 0.1577,
+   "mean_predicted": 0.7996
+  },
+  "calibration": [
+   {
+    "predicted": 0.138,
+    "observed": 0.3,
+    "n": 4120
+   },
+   {
+    "predicted": 0.506,
+    "observed": 0.761,
+    "n": 4119
+   },
+   {
+    "predicted": 0.681,
+    "observed": 0.758,
+    "n": 4119
+   },
+   {
+    "predicted": 0.8,
+    "observed": 0.804,
+    "n": 4119
+   },
+   {
+    "predicted": 0.907,
+    "observed": 0.883,
+    "n": 4120
+   }
+  ],
+  "beats_baseline": false,
+  "purged_split": true,
+  "auc_if_delisted_counted_as_not_granted": 0.6162
+ },
+ "rejection_risk": {
+  "train_rows": 68608,
+  "test": {
+   "n": 17153,
+   "positive_rate": 0.0682,
+   "auc": 0.7898,
+   "brier": 0.0607,
+   "mean_predicted": 0.059
+  },
+  "baseline_sector_state": {
+   "n": 17153,
+   "positive_rate": 0.0682,
+   "auc": 0.7538,
+   "brier": 0.0591,
+   "mean_predicted": 0.0577
+  },
+  "train_period": [
+   "2022-09-05",
+   "2025-08-02"
+  ],
+  "test_period": [
+   "2025-08-02",
+   "2026-10-16"
+  ],
+  "madhya_pradesh": {
+   "n": 972,
+   "positive_rate": 0.0329,
+   "auc": 0.6815,
+   "brier": 0.0316,
+   "mean_predicted": 0.0281
+  },
+  "rare_class_average_precision": 0.2229,
+  "rare_class_prevalence": 0.0682,
+  "calibration": [
+   {
+    "predicted": 0.01,
+    "observed": 0.012,
+    "n": 3431
+   },
+   {
+    "predicted": 0.019,
+    "observed": 0.016,
+    "n": 3430
+   },
+   {
+    "predicted": 0.03,
+    "observed": 0.041,
+    "n": 3430
+   },
+   {
+    "predicted": 0.053,
+    "observed": 0.074,
+    "n": 3431
+   },
+   {
+    "predicted": 0.182,
+    "observed": 0.198,
+    "n": 3431
+   }
+  ],
+  "beats_baseline": true
+ },
+ "sector_tagger": {
+  "train_rows": 100864,
+  "test_rows": 25216,
+  "accuracy": 0.9365,
+  "macro_f1": 0.4561,
+  "majority_class_accuracy": 0.5747
+ },
+ "serving": {
+  "approval_time": "historical rate by state and sector (beat the ML model)",
+  "rejection_risk": "gradient boosting",
+  "sector": "text classifier"
+ }
+}

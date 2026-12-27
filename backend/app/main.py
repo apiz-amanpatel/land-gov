@@ -17,6 +17,7 @@ from app.api.innovation import router as innovation_router
 from app.api.land_records import router as land_records_router
 from app.api.layers import router as layers_router
 from app.api.models_ml import router as models_ml_router
+from app.api.models_audited import router as models_audited_router
 from app.api.notifications import router as notifications_router
 from app.api.parcels import router as parcels_router
 from app.api.parcels_history import router as parcels_history_router
@@ -75,6 +76,7 @@ app.include_router(innovation_router, prefix="/api/v1")
 app.include_router(land_records_router, prefix="/api/v1")
 app.include_router(layers_router, prefix="/api/v1")
 app.include_router(models_ml_router, prefix="/api/v1")
+app.include_router(models_audited_router, prefix="/api/v1")
 app.include_router(notifications_router, prefix="/api/v1")
 app.include_router(parcels_router, prefix="/api/v1")
 app.include_router(parcels_history_router, prefix="/api/v1")

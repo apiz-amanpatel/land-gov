@@ -1,4 +1,4 @@
-name: Refresh & Validate All ML Models
+name: Refresh & Validate Leak-Free ML Models
 
 on:
   workflow_dispatch:
@@ -22,36 +22,26 @@ jobs:
 
       - name: Fetch open datasets (PARIVESH all-India + Open-Meteo ERA5 + NOAA ENSO)
         run: |
-          mkdir -p /tmp/parivesh_audit/parivesh_all
           git clone --depth 1 https://github.com/planemad/india-environmental-approvals.git /tmp/parivesh_repo
+          mkdir -p /tmp/parivesh_audit/parivesh_all
           cp /tmp/parivesh_repo/csv/Projects_*.csv /tmp/parivesh_audit/parivesh_all/
           cp /tmp/parivesh_repo/pipeline.json /tmp/parivesh_audit/pipeline.json
-          curl -sfL "https://archive-api.open-meteo.com/v1/archive?latitude=22.7196&longitude=75.8577&start_date=1991-01-01&end_date=2025-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,et0_fao_evapotranspiration,relative_humidity_2m_mean&timezone=Asia%2FKolkata" | python -c 'import csv, json, sys; d=json.load(sys.stdin)["daily"]; cols=list(d.keys()); w=csv.writer(open("/tmp/parivesh_audit/indore_climate_1991_2025.csv","w",newline="")); w.writerow(cols); [w.writerow([d[c][i] for c in cols]) for i in range(len(d["time"]))]'
-          curl -sfL "https://psl.noaa.gov/data/correlation/oni.data" -o /tmp/parivesh_audit/noaa_oni.txt
-          curl -sfL "https://psl.noaa.gov/data/correlation/nina34.anom.data" -o /tmp/parivesh_audit/noaa_nino34.txt
 
-      - name: Retrain survival, outcome, anomaly, follow-up, and climate models
+      - name: Retrain audited leak-free models
         env:
           PYTHONPATH: backend
         run: |
-          python -m app.scripts.train_survival --csv-dir /tmp/parivesh_audit/parivesh_all --out-dir backend/models
-          python -m app.scripts.train_all_models --csv-dir /tmp/parivesh_audit/parivesh_all --climate-csv /tmp/parivesh_audit/indore_climate_1991_2025.csv --out-dir backend/models
-          python -m app.scripts.train_followup_and_enso
+          python ml/train_models.py /tmp/parivesh_audit/parivesh_all backend/app/ml_models
+          python -m app.scripts.retrain_leak_free
 
-      - name: Validate artifacts & baseline metrics
-        env:
-          PYTHONPATH: backend
+      - name: Validate leak-free model gates
         run: |
           python -c "
           import json
           from pathlib import Path
-          m = Path('backend/models')
-          cox = json.loads((m/'survival_latest_card.json').read_text())
-          hgb = json.loads((m/'survival_hgb_card.json').read_text())
-          oc  = json.loads((m/'outcome_screening_card.json').read_text())
-          cl  = json.loads((m/'indore_climate_card.json').read_text())
-          assert cox['metrics']['beats_baseline'] and cox['metrics']['beats_state_km_baseline']
-          assert hgb['comparison']['hgb_beats_cox_v1']
-          assert oc['metrics']['beats_baseline_log_loss']
-          print('All model gates passed:', cox['version'], hgb['version'], oc['version'], cl['version'])
+          c = json.loads(Path('backend/app/ml_models/model_cards.json').read_text())
+          assert c['rejection_risk']['beats_baseline']
+          cox = json.loads(Path('backend/models/survival_latest_card.json').read_text())
+          assert cox['leak_free'] is True and cox['metrics']['beats_baseline']
+          print('Leak-free model gates passed:', cox['version'])
           "
