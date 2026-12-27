@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.user import User
+from app.services.cadastral import SOURCE_ATTRIBUTION, has_cadastral_fields, has_table
 
 router = APIRouter(prefix="/spatial", tags=["spatial"])
 
@@ -105,10 +106,111 @@ async def analyze_corridors(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     can_see_summary = current_user.role in (FULL_DISPUTE_ROLES | SUMMARY_DISPUTE_ROLES)
+    use_real = await has_cadastral_fields(db)
+    use_real_cases = use_real and await has_table(db, "field_court_cases")
     comparisons = []
 
     for route in payload.routes:
         line_gj = json.dumps({"type": "LineString", "coordinates": route.coordinates})
+        if use_real:
+            sql = text(
+                """
+                WITH route_geom AS (
+                    SELECT ST_SetSRID(ST_GeomFromGeoJSON(:gj), 4326) AS g
+                ),
+                buf AS (
+                    SELECT ST_Buffer(g::geography, :buf_m)::geometry AS g
+                    FROM route_geom
+                )
+                SELECT
+                    COUNT(*) AS affected_parcels,
+                    COALESCE(SUM(cf.area_ha), 0) AS total_area_ha,
+                    COUNT(cf.pressure) AS farmland_parcels,
+                    COALESCE(SUM(CASE WHEN cf.pressure >= 0.2 THEN 1 ELSE 0 END), 0) AS high_pressure_parcels,
+                    AVG(cf.pressure) AS avg_pressure
+                FROM cadastral_fields cf
+                CROSS JOIN buf
+                WHERE ST_Intersects(cf.geometry, buf.g)
+                """
+            )
+            row = (await db.execute(sql, {"gj": line_gj, "buf_m": payload.buffer_meters})).mappings().one()
+
+            sample_rows = (
+                await db.execute(
+                    text(
+                        """
+                        WITH route_geom AS (
+                            SELECT ST_SetSRID(ST_GeomFromGeoJSON(:gj), 4326) AS g
+                        ),
+                        buf AS (
+                            SELECT ST_Buffer(g::geography, :buf_m)::geometry AS g
+                            FROM route_geom
+                        )
+                        SELECT cf.khasra_no, cf.village, cf.area_ha, cf.pressure
+                        FROM cadastral_fields cf
+                        CROSS JOIN buf
+                        WHERE ST_Intersects(cf.geometry, buf.g)
+                        ORDER BY cf.pressure DESC NULLS LAST, cf.area_ha DESC
+                        LIMIT 5
+                        """
+                    ),
+                    {"gj": line_gj, "buf_m": payload.buffer_meters},
+                )
+            ).mappings().all()
+
+            entry: dict[str, Any] = {
+                "route_name": route.name,
+                "buffer_meters": payload.buffer_meters,
+                "data_source": "REAL",
+                "source_table": "cadastral_fields",
+                "affected_parcels": int(row["affected_parcels"]),
+                "total_area_hectares": round(float(row["total_area_ha"]), 3),
+                "total_owners": None,
+                "farmland_parcels": int(row["farmland_parcels"]),
+                "high_pressure_parcels": int(row["high_pressure_parcels"]),
+                "avg_pressure": round(float(row["avg_pressure"]), 4) if row["avg_pressure"] is not None else None,
+                "sample_khasras": [
+                    {
+                        "khasra_no": s["khasra_no"],
+                        "village": s["village"],
+                        "area_ha": round(float(s["area_ha"] or 0.0), 3),
+                        "pressure": round(float(s["pressure"]), 3) if s["pressure"] is not None else None,
+                    }
+                    for s in sample_rows
+                ],
+            }
+            if can_see_summary:
+                disputed_count = 0
+                if use_real_cases:
+                    disputed_count = int(
+                        (
+                            await db.execute(
+                                text(
+                                    """
+                                    WITH route_geom AS (
+                                        SELECT ST_SetSRID(ST_GeomFromGeoJSON(:gj), 4326) AS g
+                                    ),
+                                    buf AS (
+                                        SELECT ST_Buffer(g::geography, :buf_m)::geometry AS g
+                                        FROM route_geom
+                                    )
+                                    SELECT COUNT(DISTINCT cf.ulpin)
+                                    FROM cadastral_fields cf
+                                    JOIN field_court_cases fcc ON fcc.ulpin = cf.ulpin AND UPPER(fcc.status) = 'PENDING'
+                                    CROSS JOIN buf
+                                    WHERE ST_Intersects(cf.geometry, buf.g)
+                                    """
+                                ),
+                                {"gj": line_gj, "buf_m": payload.buffer_meters},
+                            )
+                        ).scalar()
+                        or 0
+                    )
+                entry["disputed_parcels"] = disputed_count
+                entry["advisory_dhi_sum"] = None
+            comparisons.append(entry)
+            continue
+
         sql = text(
             """
             WITH route_geom AS (
@@ -140,9 +242,11 @@ async def analyze_corridors(
             await db.execute(sql, {"gj": line_gj, "buf_m": payload.buffer_meters})
         ).mappings().one()
 
-        entry: dict[str, Any] = {
+        entry = {
             "route_name": route.name,
             "buffer_meters": payload.buffer_meters,
+            "data_source": "DEMO",
+            "source_table": "land_parcels",
             "affected_parcels": int(row["affected_parcels"]),
             "total_area_hectares": round(float(row["total_area_ha"]), 3),
             "total_owners": int(row["total_owners"]),
@@ -153,6 +257,13 @@ async def analyze_corridors(
         comparisons.append(entry)
 
     return {
+        "source_table": "cadastral_fields" if use_real else "land_parcels",
+        "data_source": "REAL" if use_real else "DEMO",
         "routes": comparisons,
-        "disclaimer": "Advisory estimation only; requires human expert verification.",
+        "disclaimer": (
+            f"Computed over real Indore khasra boundaries. {SOURCE_ATTRIBUTION} "
+            "Owner counts are not stored in this research copy. Advisory estimation only."
+            if use_real
+            else "Demo parcels used (load real khasras with load_cadastral). Advisory estimation only; requires human expert verification."
+        ),
     }

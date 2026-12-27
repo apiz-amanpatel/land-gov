@@ -147,7 +147,14 @@ function MapWorkspace({ user }: { user: UserProfile }) {
     setSelectedParcel(feature);
     setInspectorTab("dossier");
     const ulpin = feature.properties.ulpin;
-    if (ulpin) setSelectedUlpins([ulpin]);
+    if (ulpin) {
+      setSelectedUlpins([ulpin]);
+      setParcelsFc((prev) => {
+        if (!prev) return { type: "FeatureCollection", features: [feature] };
+        const exists = prev.features.some((f) => f.properties.ulpin === ulpin);
+        return exists ? prev : { ...prev, features: [...prev.features, feature] };
+      });
+    }
   };
 
   const toolButtons: { id: ActiveTool; label: string; icon: typeof Sliders }[] = [
@@ -318,6 +325,7 @@ function MapWorkspace({ user }: { user: UserProfile }) {
           draftPoints={draftPoints}
           drawnShapes={drawnShapes}
           onMapClick={handleMapClick}
+          focusFeature={selectedParcel}
         />
       </div>
 

@@ -14,6 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.user import User
+from app.services.cadastral import (
+    SOURCE_ATTRIBUTION,
+    get_dispute_info_for_ulpin,
+    land_cover_info,
+    search_cadastral_fields,
+)
 
 router = APIRouter(prefix="/parcels", tags=["cadastral-import"])
 
@@ -236,6 +242,63 @@ async def search_registered_parcels(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    masked = current_user.role in MASKED_ROLES
+
+    # Prefer real Indore khasra fields (`cadastral_fields`) when available
+    real_rows = await search_cadastral_fields(
+        db,
+        village=village,
+        khasra=khasra,
+        ulpin=ulpin,
+        limit=limit,
+    )
+    if real_rows:
+        features = []
+        for r in real_rows:
+            lc_label, coarse_use = land_cover_info(r["land_cover_2016_19"])
+            ulpin_val = str(r["ulpin"] or "")
+            props: dict[str, Any] = {
+                "ulpin": ulpin_val,
+                "khasra_number": r["khasra_no"],
+                "survey_number": r["khasra_no"],
+                "village": r["village"],
+                "village_code": r["village_code"],
+                "tehsil": r["tehsil"],
+                "district": "Indore",
+                "state_code": "MP",
+                "land_use": coarse_use,
+                "land_cover_2016_19": r["land_cover_2016_19"],
+                "land_cover_label": lc_label,
+                "area_hectares": float(r["area_ha"] or 0.0),
+                "building_share_2023": float(r["building_share_2023"] or 0.0),
+                "pressure": float(r["pressure"]) if r["pressure"] is not None else None,
+                "owner_count": 0,
+                "cadastral_verified": True,
+                "verification_status": "RESEARCH_COPY",
+                "data_source": SOURCE_ATTRIBUTION,
+                "is_demo": False,
+                "badge": "REAL",
+            }
+            if masked:
+                props["cases_masked"] = True
+                props["mask_reason"] = "hidden for your role"
+            else:
+                dispute_info = (
+                    await get_dispute_info_for_ulpin(db, ulpin_val, current_user.role)
+                    if ulpin_val
+                    else {"pending_count": 0}
+                )
+                props["cases_masked"] = False
+                props["pending_cases"] = dispute_info["pending_count"]
+            features.append(
+                {
+                    "type": "Feature",
+                    "geometry": json.loads(r["geom_json"]),
+                    "properties": props,
+                }
+            )
+        return {"type": "FeatureCollection", "source_table": "cadastral_fields", "features": features}
+
     conditions = ["1=1"]
     params: dict[str, Any] = {"limit": limit}
     if village:

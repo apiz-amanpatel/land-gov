@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.user import User
+from app.services.cadastral import get_cadastral_field_report, has_cadastral_fields, has_table
 
 router = APIRouter(tags=["dossier-policy"])
 
@@ -114,6 +115,10 @@ async def get_parcel_dossier(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    real_report = await get_cadastral_field_report(db, ulpin=ulpin, role=current_user.role)
+    if real_report:
+        return real_report
+
     parcel = (
         await db.execute(
             text(
@@ -490,10 +495,81 @@ async def compare_corridors(
         raise HTTPException(status_code=403, detail="Your role is not permitted to run corridor comparisons.")
 
     masked = current_user.role in MASKED_ROLES
+    use_real = await has_cadastral_fields(db)
+    use_real_cases = use_real and await has_table(db, "field_court_cases")
     results = []
 
     for route in payload.routes:
         line_geojson = json.dumps({"type": "LineString", "coordinates": route.coordinates})
+        if use_real:
+            row = (
+                await db.execute(
+                    text(
+                        """
+                        WITH route_geom AS (
+                            SELECT ST_SetSRID(ST_GeomFromGeoJSON(:g), 4326) AS g
+                        ),
+                        buf AS (
+                            SELECT ST_Buffer(g::geography, :buf)::geometry AS g
+                            FROM route_geom
+                        )
+                        SELECT
+                            COUNT(*) AS affected_parcels,
+                            COALESCE(SUM(cf.area_ha), 0) AS total_area_ha,
+                            COALESCE(SUM(CASE WHEN cf.pressure IS NOT NULL THEN cf.area_ha ELSE 0 END), 0) AS farmland_ha
+                        FROM cadastral_fields cf
+                        CROSS JOIN buf
+                        WHERE ST_Intersects(cf.geometry, buf.g)
+                        """
+                    ),
+                    {"g": line_geojson, "buf": payload.buffer_width_m},
+                )
+            ).mappings().one()
+            disputes = 0
+            if not masked and use_real_cases:
+                disputes = int(
+                    (
+                        await db.execute(
+                            text(
+                                """
+                                WITH route_geom AS (
+                                    SELECT ST_SetSRID(ST_GeomFromGeoJSON(:g), 4326) AS g
+                                ),
+                                buf AS (
+                                    SELECT ST_Buffer(g::geography, :buf)::geometry AS g
+                                    FROM route_geom
+                                )
+                                SELECT COUNT(DISTINCT cf.ulpin)
+                                FROM cadastral_fields cf
+                                JOIN field_court_cases fcc ON fcc.ulpin = cf.ulpin AND UPPER(fcc.status) = 'PENDING'
+                                CROSS JOIN buf
+                                WHERE ST_Intersects(cf.geometry, buf.g)
+                                """
+                            ),
+                            {"g": line_geojson, "buf": payload.buffer_width_m},
+                        )
+                    ).scalar()
+                    or 0
+                )
+            area_ha = round(float(row["total_area_ha"]), 4)
+            farmland_ha = round(float(row["farmland_ha"]), 4)
+            affected_count = int(row["affected_parcels"])
+            cost_cr = round((area_ha * BASE_CIRCLE_RATE_INR_PER_HA * payload.compensation_multiplier * 2.0) / 1e7, 3)
+            results.append(
+                {
+                    "name": route.name,
+                    "data_source": "REAL",
+                    "affected_parcels": affected_count,
+                    "total_area_hectares": area_ha,
+                    "farmland_loss_hectares": farmland_ha,
+                    "pending_disputes": None if masked else disputes,
+                    "disputes_masked": masked,
+                    "mask_reason": "hidden for your role" if masked else None,
+                    "estimated_cost_crore": cost_cr,
+                }
+            )
+            continue
+
         rows = (
             await db.execute(
                 text(
@@ -533,9 +609,15 @@ async def compare_corridors(
 
     best = min(results, key=lambda x: (x["estimated_cost_crore"], x["farmland_loss_hectares"]))
     return {
+        "source_table": "cadastral_fields" if use_real else "land_parcels",
+        "data_source": "REAL" if use_real else "DEMO",
         "buffer_width_m": payload.buffer_width_m,
         "compensation_multiplier": payload.compensation_multiplier,
         "routes": results,
         "recommended_lowest_impact": best["name"],
-        "disclaimer": "Corridor comparison is an advisory decision-support estimate.",
+        "disclaimer": (
+            "Corridor comparison computed on real Indore khasra boundaries (no owner PII). Advisory decision-support estimate."
+            if use_real
+            else "Corridor comparison computed on demo parcels (load real khasras with load_cadastral). Advisory decision-support estimate."
+        ),
     }

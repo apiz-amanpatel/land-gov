@@ -427,7 +427,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             {user ? (
               <div className="flex items-center gap-2">
                 <span className="hidden rounded-md border border-neutral-200 bg-neutral-100 px-2.5 py-1 text-[11px] font-medium text-neutral-700 dark:border-neutral-700 dark:bg-[#25272a] dark:text-neutral-200 sm:inline">
-                  {lang === "hi" ? ROLE_LABELS_HI[user.role] || user.role : user.role}
+                  {user.is_admin
+                    ? t("ADMIN", "प्रशासक")
+                    : lang === "hi"
+                    ? ROLE_LABELS_HI[user.role] || user.role
+                    : user.role}
                 </span>
                 <button
                   type="button"

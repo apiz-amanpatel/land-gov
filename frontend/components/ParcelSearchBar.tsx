@@ -61,22 +61,38 @@ export default function ParcelSearchBar({
       </form>
       {error && <p className="text-[11px] text-red-600 dark:text-red-400">{error}</p>}
       {results.length > 0 && (
-        <div className="max-h-40 space-y-1 overflow-y-auto border-t border-slate-200 pt-1.5 dark:border-slate-800">
-          {results.map((f, idx) => (
-            <button
-              key={`${f.properties.village}-${f.properties.khasra_number}-${idx}`}
-              type="button"
-              onClick={() => onSelectParcel(f)}
-              className="flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              <span className="font-medium text-slate-900 dark:text-slate-100">
-                {f.properties.village} • Khasra {f.properties.khasra_number}
-              </span>
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                {f.properties.is_demo ? "DEMO BOUNDARY" : f.properties.verification_status}
-              </span>
-            </button>
-          ))}
+        <div className="max-h-48 space-y-1 overflow-y-auto border-t border-slate-200 pt-1.5 dark:border-slate-800">
+          {results.map((f, idx) => {
+            const isDemo = Boolean(f.properties.is_demo);
+            return (
+              <button
+                key={`${f.properties.ulpin || f.properties.village}-${f.properties.khasra_number}-${idx}`}
+                type="button"
+                onClick={() => onSelectParcel(f)}
+                className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <div className="min-w-0">
+                  <div className="truncate font-medium text-slate-900 dark:text-slate-100">
+                    {f.properties.village} • Khasra {f.properties.khasra_number}
+                  </div>
+                  <div className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                    {f.properties.tehsil ? `${f.properties.tehsil} • ` : ""}
+                    {Number(f.properties.area_hectares).toFixed(3)} ha
+                    {f.properties.ulpin ? ` • ${f.properties.ulpin}` : ""}
+                  </div>
+                </div>
+                <span
+                  className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                    isDemo
+                      ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                      : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                  }`}
+                >
+                  {isDemo ? "DEMO" : "REAL"}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

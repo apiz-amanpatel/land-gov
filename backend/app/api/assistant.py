@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.user import User
+from app.services.cadastral import get_cadastral_field_report
 
 logger = logging.getLogger(__name__)
 
@@ -377,6 +378,15 @@ async def parcel_plain_language_summary(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    real_report = await get_cadastral_field_report(db, ulpin=ulpin, role=current_user.role)
+    if real_report:
+        return {
+            "ulpin": real_report["parcel"]["ulpin"],
+            "lang": lang,
+            "summary": real_report["plain_language"][lang],
+            "badge": "REAL",
+        }
+
     row = (
         await db.execute(
             text(

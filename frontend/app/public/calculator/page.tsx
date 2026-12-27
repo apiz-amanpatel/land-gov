@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Calculator, Info } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
+import CertifiedCopyNotice from "@/components/CertifiedCopyNotice";
 import { API_BASE_URL } from "@/lib/api";
 
 interface RateItem {
@@ -65,10 +66,11 @@ export default function PublicCalculatorPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
+      <CertifiedCopyNotice />
       <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
         {t(
-          "Uses ONLY official published guideline rates uploaded by authorized officials. Missing rates are never invented.",
-          "केवल अधिकृत अधिकारियों द्वारा अपलोड की गई प्रकाशित गाइडलाइन दरों का उपयोग किया जाता है। अनुपलब्ध दरें कभी बनाई नहीं जातीं।"
+          "Rates currently labelled DEMO are indicative placeholder schedules for academic testing — NOT official MP IGR rates. Missing villages are never invented. Replace with official uploads via POST /api/v1/public/rates.",
+          "वर्तमान में DEMO लेबल वाली दरें केवल शैक्षणिक परीक्षण के लिए सांकेतिक हैं — ये आधिकारिक MP IGR दरें नहीं हैं। अनुपलब्ध ग्रामों की दरें कभी बनाई नहीं जातीं।"
         )}
       </div>
 
@@ -136,13 +138,25 @@ export default function PublicCalculatorPage() {
       )}
 
       {result && result.available && (
-        <div className="space-y-3 rounded-xl border border-emerald-300 bg-white p-5 dark:border-emerald-900 dark:bg-slate-900">
-          <div className="flex items-center justify-between text-xs">
+        <div
+          className={`space-y-3 rounded-xl border bg-white p-5 dark:bg-slate-900 ${
+            result.badge === "REAL"
+              ? "border-emerald-300 dark:border-emerald-900"
+              : "border-amber-300 dark:border-amber-800"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold">
               Source: {result.source} ({result.effective_date})
             </span>
-            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-              {result.badge}
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                result.badge === "REAL"
+                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                  : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+              }`}
+            >
+              {result.badge === "REAL" ? "REAL OFFICIAL RATE" : "DEMO RATE (INDICATIVE)"}
             </span>
           </div>
           <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
@@ -185,7 +199,8 @@ export default function PublicCalculatorPage() {
                   <th className="py-2 pr-3">Land Use</th>
                   <th className="py-2 pr-3">Rate (₹/sq.m)</th>
                   <th className="py-2 pr-3">Effective</th>
-                  <th className="py-2">Source</th>
+                  <th className="py-2 pr-3">Source</th>
+                  <th className="py-2">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -195,7 +210,18 @@ export default function PublicCalculatorPage() {
                     <td className="py-2 pr-3">{r.land_use}</td>
                     <td className="py-2 pr-3">₹{r.rate_per_sqm_inr.toLocaleString("en-IN")}</td>
                     <td className="py-2 pr-3">{r.effective_date}</td>
-                    <td className="py-2">{r.source} ({r.badge})</td>
+                    <td className="py-2 pr-3">{r.source}</td>
+                    <td className="py-2">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          r.badge === "REAL"
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                            : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                        }`}
+                      >
+                        {r.badge === "REAL" ? "REAL" : "DEMO"}
+                      </span>
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -57,7 +57,15 @@ export default function PublicDatasetsPage() {
                     <td className="py-2.5 pr-3">{ds.format}</td>
                     <td className="py-2.5 pr-3 font-mono text-[11px]">{ds.sha256.slice(0, 16)}…</td>
                     <td className="py-2.5">
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300">{ds.badge}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          ds.badge === "REAL"
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                            : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                        }`}
+                      >
+                        {ds.badge}
+                      </span>
                     </td>
                   </tr>
                 ))}
