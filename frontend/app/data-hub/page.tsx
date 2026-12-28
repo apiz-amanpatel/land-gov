@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Database, RefreshCw, ExternalLink, ShieldCheck, AlertCircle, Satellite } from "lucide-react";
+import { Database, Download, RefreshCw, ExternalLink, ShieldCheck, AlertCircle, Satellite, Upload } from "lucide-react";
 import AuthGuard from "@/components/AuthGuard";
 import { useLanguage } from "@/components/LanguageProvider";
-import { apiFetch, ApiError } from "@/lib/api";
+import { API_BASE_URL, apiFetch, ApiError } from "@/lib/api";
+import { getToken } from "@/lib/auth";
 import type { UserProfile } from "@/lib/types";
 
 interface DataSourceItem {
@@ -66,7 +67,36 @@ function DataHubContent({ user }: { user: UserProfile }) {
   const [villages, setVillages] = useState<VillageQuality[]>([]);
   const [ndviObs, setNdviObs] = useState<NdviObservation[]>([]);
   const [syncingKey, setSyncingKey] = useState<string | null>(null);
+  const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
+
+  const UPLOADABLE_KEYS = new Set(["ecourts", "mp_rccms", "njdg_ecourts", "census_2011", "india_wris_cgwb", "survey_of_india"]);
+  const CSV_TEMPLATE_KEYS = new Set(["ecourts", "mp_rccms", "njdg_ecourts", "census_2011", "india_wris_cgwb"]);
+  const canUpload = Boolean(user.is_admin || ["GOVT_OFFICIAL", "RESEARCHER", "POLICYMAKER"].includes(user.role));
+
+  const handleUpload = async (key: string, file: File) => {
+    setUploadingKey(key);
+    setBanner(null);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const token = getToken() || "";
+      const resp = await fetch(`${API_BASE_URL}/api/v1/data-hub/sources/${key}/upload`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: form,
+      });
+      const body = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(body.detail || `Upload failed (${resp.status})`);
+      setBanner(`${key}: SYNCED (${body.record_count} records) — ${body.message}`);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Upload failed for ${key}`);
+    } finally {
+      setUploadingKey(null);
+    }
+  };
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -166,10 +196,20 @@ function DataHubContent({ user }: { user: UserProfile }) {
                       className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                         s.badge === "REAL"
                           ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                          : s.adapter_type === "LINK_OUT_IMPORT"
+                          ? "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300"
+                          : s.adapter_type === "MANUAL_UPLOAD" && s.record_count === 0
+                          ? "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                           : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
                       }`}
                     >
-                      {s.badge}
+                      {s.badge === "REAL"
+                        ? "REAL"
+                        : s.adapter_type === "LINK_OUT_IMPORT"
+                        ? "LINK-OUT"
+                        : s.adapter_type === "MANUAL_UPLOAD" && s.record_count === 0
+                        ? "UPLOAD"
+                        : s.badge}
                     </span>
                   </div>
 
@@ -202,26 +242,54 @@ function DataHubContent({ user }: { user: UserProfile }) {
                   </dl>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-800">
-                  <a
-                    href={s.endpoint}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
-                  >
-                    Portal / Endpoint <ExternalLink className="h-3 w-3" />
-                  </a>
-                  {user.role !== "PUBLIC" && s.adapter_type !== "LINK_OUT_IMPORT" && (
-                    <button
-                      type="button"
-                      disabled={syncingKey === s.source_key}
-                      onClick={() => handleSync(s.source_key)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <a
+                      href={s.endpoint}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
                     >
-                      <RefreshCw className={`h-3 w-3 ${syncingKey === s.source_key ? "animate-spin" : ""}`} />
-                      {syncingKey === s.source_key ? "Syncing..." : "Sync"}
-                    </button>
-                  )}
+                      Portal <ExternalLink className="h-3 w-3" />
+                    </a>
+                    {CSV_TEMPLATE_KEYS.has(s.source_key) && (
+                      <a
+                        href={`${API_BASE_URL}/api/v1/data-hub/sources/${s.source_key}/template`}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:underline dark:text-slate-300"
+                      >
+                        <Download className="h-3 w-3" /> Template
+                      </a>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {canUpload && UPLOADABLE_KEYS.has(s.source_key) && (
+                      <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                        <Upload className="h-3 w-3" />
+                        {uploadingKey === s.source_key ? "Uploading..." : "Upload Official File"}
+                        <input
+                          type="file"
+                          accept={s.source_key === "survey_of_india" ? ".geojson,.json" : ".csv"}
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) void handleUpload(s.source_key, f);
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                    )}
+                    {user.role !== "PUBLIC" && s.adapter_type !== "LINK_OUT_IMPORT" && (
+                      <button
+                        type="button"
+                        disabled={syncingKey === s.source_key}
+                        onClick={() => handleSync(s.source_key)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${syncingKey === s.source_key ? "animate-spin" : ""}`} />
+                        {syncingKey === s.source_key ? "Syncing..." : "Sync"}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}

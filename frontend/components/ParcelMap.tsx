@@ -208,6 +208,8 @@ export default function ParcelMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [basemap, setBasemap] = useState<BasemapId>("street");
+  const [showWorldCover, setShowWorldCover] = useState(false);
+  const [showBhuvan, setShowBhuvan] = useState(false);
   const [mapReady, setMapReady] = useState(false);
 
   const drawModeRef = useRef(drawMode);
@@ -255,6 +257,38 @@ export default function ParcelMap({
     map.addControl(new maplibregl.NavigationControl(), "bottom-right");
 
     map.on("load", () => {
+      map.addSource("wms-worldcover", {
+        type: "raster",
+        tileSize: 256,
+        attribution: "© ESA WorldCover 10m",
+        tiles: [
+          "https://services.terrascope.be/wms/v2?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=WORLDCOVER_2021_MAP&STYLES=&FORMAT=image/png&TRANSPARENT=true&SRS=EPSG:3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}",
+        ],
+      });
+      map.addLayer({
+        id: "wms-worldcover-layer",
+        type: "raster",
+        source: "wms-worldcover",
+        layout: { visibility: showWorldCover ? "visible" : "none" },
+        paint: { "raster-opacity": 0.55 },
+      });
+
+      map.addSource("wms-bhuvan", {
+        type: "raster",
+        tileSize: 256,
+        attribution: "© ISRO / NRSC Bhuvan",
+        tiles: [
+          "https://bhuvan-vec2.nrsc.gov.in/bhuvan/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=lulc:MP_LULC50K_1516&STYLES=&FORMAT=image/png&TRANSPARENT=true&SRS=EPSG:3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}",
+        ],
+      });
+      map.addLayer({
+        id: "wms-bhuvan-layer",
+        type: "raster",
+        source: "wms-bhuvan",
+        layout: { visibility: showBhuvan ? "visible" : "none" },
+        paint: { "raster-opacity": 0.55 },
+      });
+
       map.addSource("parcels", {
         type: "geojson",
         data: (dataRef.current as unknown as GeoJSON.FeatureCollection) || EMPTY_FC,
@@ -483,6 +517,17 @@ export default function ParcelMap({
 
   useEffect(() => {
     const map = mapRef.current;
+    if (!map || !mapReady) return;
+    if (map.getLayer("wms-worldcover-layer")) {
+      map.setLayoutProperty("wms-worldcover-layer", "visibility", showWorldCover ? "visible" : "none");
+    }
+    if (map.getLayer("wms-bhuvan-layer")) {
+      map.setLayoutProperty("wms-bhuvan-layer", "visibility", showBhuvan ? "visible" : "none");
+    }
+  }, [showWorldCover, showBhuvan, mapReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
     if (!map || !mapReady || !focusFeature?.geometry) return;
     const bounds = new maplibregl.LngLatBounds();
     const pairs = JSON.stringify(focusFeature.geometry).match(/\[-?\d+\.?\d*,-?\d+\.?\d*\]/g);
@@ -504,21 +549,47 @@ export default function ParcelMap({
     <div className="relative h-full min-h-[420px] w-full">
       <div ref={containerRef} className="h-full w-full" />
 
-      <div className="absolute bottom-14 right-3 z-20 flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 text-xs shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
-        {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => (
+      <div className="absolute bottom-14 right-3 z-20 flex flex-col items-end gap-1.5">
+        <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 text-[11px] shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
           <button
-            key={id}
             type="button"
-            onClick={() => setBasemap(id)}
-            className={`rounded-lg px-2.5 py-1 font-semibold transition ${
-              basemap === id
-                ? "bg-blue-600 text-white"
+            onClick={() => setShowWorldCover((v) => !v)}
+            className={`rounded-lg px-2 py-1 font-semibold transition ${
+              showWorldCover
+                ? "bg-emerald-600 text-white"
                 : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
             }`}
           >
-            {BASEMAPS[id].label}
+            ESA WorldCover 10m
           </button>
-        ))}
+          <button
+            type="button"
+            onClick={() => setShowBhuvan((v) => !v)}
+            className={`rounded-lg px-2 py-1 font-semibold transition ${
+              showBhuvan
+                ? "bg-teal-600 text-white"
+                : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+            }`}
+          >
+            ISRO Bhuvan LULC
+          </button>
+        </div>
+        <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 text-xs shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
+          {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setBasemap(id)}
+              className={`rounded-lg px-2.5 py-1 font-semibold transition ${
+                basemap === id
+                  ? "bg-blue-600 text-white"
+                  : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+              }`}
+            >
+              {BASEMAPS[id].label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white/95 px-3 py-1.5 text-[11px] font-medium text-slate-700 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200">

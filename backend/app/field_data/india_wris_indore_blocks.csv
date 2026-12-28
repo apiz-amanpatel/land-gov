@@ -1,0 +1,5 @@
+district,block_name,assessment_period,station_count,mean_water_level_m,min_water_level_m,max_water_level_m,source
+Indore,Depalpur,1985-2025,32,12.365,0.0,54.65,"NWIC / MP Ground Water Dept (Manual Monthly GWL, 1974-2025)"
+Indore,Indore,1985-2025,47,10.437,0.0,35.85,"NWIC / MP Ground Water Dept (Manual Monthly GWL, 1974-2025)"
+Indore,Mhow,1985-2025,42,6.806,0.0,38.18,"NWIC / MP Ground Water Dept (Manual Monthly GWL, 1974-2025)"
+Indore,Sanwer,1985-2025,32,13.938,0.0,64.65,"NWIC / MP Ground Water Dept (Manual Monthly GWL, 1974-2025)"

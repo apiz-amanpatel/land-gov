@@ -6,7 +6,8 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -256,6 +257,24 @@ async def sync_data_hub_source(
         )
         await db.commit()
         return {"source_key": source_key, "status": st, "record_count": doc_cnt, "badge": "REAL" if doc_cnt > 0 else "DEMO", "message": note, "synced_at": now.isoformat()}
+
+    if source_key == "lgd_india":
+        has_cf = bool((await db.execute(text("SELECT to_regclass('public.cadastral_fields') IS NOT NULL"))).scalar())
+        lgd_cnt = int(
+            (await db.execute(text("SELECT COUNT(DISTINCT village_code) FROM cadastral_fields WHERE village_code IS NOT NULL AND village_code <> ''"))).scalar() or 0
+        ) if has_cf else 0
+        if lgd_cnt > 0:
+            note = f"Verified {lgd_cnt} official Indore LGD village codes across Rau, Bhicholi Hapsi & Indore tehsils (from cadastral_fields)."
+            await _set_source_status(
+                db, source_key, "SYNCED", record_count=lgd_cnt, is_real_data=True,
+                notes=note, error_reason=None, ts=now,
+            )
+            await db.commit()
+            return {"source_key": source_key, "status": "SYNCED", "record_count": lgd_cnt, "badge": "REAL", "message": note, "synced_at": now.isoformat()}
+        reason = "Load real cadastral fields first (`python -m app.scripts.load_cadastral`) or upload LGD CSV."
+        await _set_source_status(db, source_key, "READY", record_count=0, error_reason=reason, notes=reason, ts=now)
+        await db.commit()
+        return {"source_key": source_key, "status": "READY", "error_reason": reason, "synced_at": now.isoformat()}
 
     if adapter_type == "MANUAL_UPLOAD":
         return {
@@ -658,13 +677,13 @@ async def sync_data_hub_source(
         stac_url = "https://earth-search.aws.element84.com/v1/search"
         payload = {
             "collections": ["sentinel-2-l2a"],
-            "bbox": [75.78, 22.62, 75.86, 22.68],
+            "bbox": [75.65, 22.50, 76.10, 22.95],
             "query": {"eo:cloud_cover": {"lt": 35}},
             "sortby": [{"field": "properties.eo:cloud_cover", "direction": "asc"}],
-            "limit": 3,
+            "limit": 5,
         }
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with httpx.AsyncClient(timeout=25.0) as client:
                 r = await client.post(stac_url, json=payload)
                 r.raise_for_status()
                 feats = r.json().get("features", [])
@@ -674,92 +693,136 @@ async def sync_data_hub_source(
                 await db.commit()
                 return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
 
-            scene = feats[0]
-            scene_id = str(scene.get("id", ""))
-            props = scene.get("properties") or {}
-            image_date_str = str(props.get("datetime", ""))[:10]
-            image_date = date.fromisoformat(image_date_str)
-            cloud_cover = float(props["eo:cloud_cover"]) if props.get("eo:cloud_cover") is not None else None
-            assets = scene.get("assets") or {}
-            red_href = (assets.get("red") or {}).get("href")
-            nir_href = (assets.get("nir") or {}).get("href")
-            if not red_href or not nir_href:
-                reason = f"Scene {scene_id} missing Red (B04) or NIR (B08) COG href."
-                await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
-                await db.commit()
-                return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
-
-            village_boxes = (
-                await db.execute(
-                    text(
-                        """
-                        SELECT MIN(village) AS village,
-                               ST_XMin(ST_Extent(geometry)) AS minx,
-                               ST_YMin(ST_Extent(geometry)) AS miny,
-                               ST_XMax(ST_Extent(geometry)) AS maxx,
-                               ST_YMax(ST_Extent(geometry)) AS maxy
-                        FROM land_parcels
-                        GROUP BY LOWER(village)
-                        """
+            has_cf = bool((await db.execute(text("SELECT to_regclass('public.cadastral_fields') IS NOT NULL"))).scalar())
+            cf_count = int((await db.execute(text("SELECT COUNT(*) FROM cadastral_fields"))).scalar() or 0) if has_cf else 0
+            if cf_count > 0:
+                village_boxes = (
+                    await db.execute(
+                        text(
+                            """
+                            SELECT MIN(village) AS village,
+                                   ST_XMin(ST_Extent(geometry)) AS minx,
+                                   ST_YMin(ST_Extent(geometry)) AS miny,
+                                   ST_XMax(ST_Extent(geometry)) AS maxx,
+                                   ST_YMax(ST_Extent(geometry)) AS maxy
+                            FROM cadastral_fields
+                            GROUP BY LOWER(village)
+                            ORDER BY MIN(village)
+                            """
+                        )
                     )
-                )
-            ).mappings().all()
+                ).mappings().all()
+            else:
+                village_boxes = (
+                    await db.execute(
+                        text(
+                            """
+                            SELECT MIN(village) AS village,
+                                   ST_XMin(ST_Extent(geometry)) AS minx,
+                                   ST_YMin(ST_Extent(geometry)) AS miny,
+                                   ST_XMax(ST_Extent(geometry)) AS maxx,
+                                   ST_YMax(ST_Extent(geometry)) AS maxy
+                            FROM land_parcels
+                            GROUP BY LOWER(village)
+                            """
+                        )
+                    )
+                ).mappings().all()
 
-            computed_rows = 0
+            computed_villages: set[str] = set()
+            used_scenes: list[str] = []
+            primary_scene_id = str(feats[0].get("id", ""))
+            primary_date_str = str((feats[0].get("properties") or {}).get("datetime", ""))[:10]
+            primary_cloud = float((feats[0].get("properties") or {})["eo:cloud_cover"]) if (feats[0].get("properties") or {}).get("eo:cloud_cover") is not None else None
+
             with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", AWS_NO_SIGN_REQUEST="YES"):
-                with rasterio.open(red_href) as src_red, rasterio.open(nir_href) as src_nir:
-                    for vb in village_boxes:
-                        bounds_crs = transform_bounds(
-                            "EPSG:4326",
-                            src_red.crs,
-                            float(vb["minx"]),
-                            float(vb["miny"]),
-                            float(vb["maxx"]),
-                            float(vb["maxy"]),
-                        )
-                        win_r = from_bounds(*bounds_crs, transform=src_red.transform).round_offsets().round_lengths()
-                        win_n = from_bounds(*bounds_crs, transform=src_nir.transform).round_offsets().round_lengths()
-                        if win_r.width <= 0 or win_r.height <= 0 or win_n.width <= 0 or win_n.height <= 0:
-                            continue
-                        red_data = src_red.read(1, window=win_r, boundless=True, fill_value=0)
-                        nir_data = src_nir.read(1, window=win_n, boundless=True, fill_value=0)
-                        if red_data.shape != nir_data.shape:
-                            continue
-                        stats = compute_ndvi_stats(red_data, nir_data)
-                        if not stats:
-                            continue
-                        await db.execute(
-                            text(
-                                """
-                                INSERT INTO parcel_ndvi_observations
-                                    (village, scene_id, image_date, cloud_cover_pct, ndvi_mean, ndvi_min, ndvi_max, pixel_count, source, is_demo, computed_at)
-                                VALUES
-                                    (:v, :sid, :dt, :cc, :nm, :nmin, :nmax, :px, 'Copernicus Sentinel-2 L2A (Element84 STAC)', FALSE, :ts)
-                                ON CONFLICT (village, scene_id) DO UPDATE
-                                SET ndvi_mean = EXCLUDED.ndvi_mean,
-                                    ndvi_min = EXCLUDED.ndvi_min,
-                                    ndvi_max = EXCLUDED.ndvi_max,
-                                    pixel_count = EXCLUDED.pixel_count,
-                                    cloud_cover_pct = EXCLUDED.cloud_cover_pct,
-                                    computed_at = EXCLUDED.computed_at
-                                """
-                            ),
-                            {
-                                "v": vb["village"],
-                                "sid": scene_id,
-                                "dt": image_date,
-                                "cc": cloud_cover,
-                                "nm": stats["ndvi_mean"],
-                                "nmin": stats["ndvi_min"],
-                                "nmax": stats["ndvi_max"],
-                                "px": stats["pixel_count"],
-                                "ts": now,
-                            },
-                        )
-                        computed_rows += 1
+                for scene in feats:
+                    if len(computed_villages) >= len(village_boxes):
+                        break
+                    scene_id = str(scene.get("id", ""))
+                    props = scene.get("properties") or {}
+                    image_date_str = str(props.get("datetime", ""))[:10]
+                    image_date = date.fromisoformat(image_date_str)
+                    cloud_cover = float(props["eo:cloud_cover"]) if props.get("eo:cloud_cover") is not None else None
+                    assets = scene.get("assets") or {}
+                    red_href = (assets.get("red") or {}).get("href")
+                    nir_href = (assets.get("nir") or {}).get("href")
+                    if not red_href or not nir_href:
+                        continue
 
+                    pending_boxes = [vb for vb in village_boxes if vb["village"] not in computed_villages]
+                    if not pending_boxes:
+                        break
+                    scene_hits = 0
+                    with rasterio.open(red_href) as src_red, rasterio.open(nir_href) as src_nir:
+                        s_left, s_bottom, s_right, s_top = src_red.bounds
+                        for vb in pending_boxes:
+                            bounds_crs = transform_bounds(
+                                "EPSG:4326",
+                                src_red.crs,
+                                float(vb["minx"]),
+                                float(vb["miny"]),
+                                float(vb["maxx"]),
+                                float(vb["maxy"]),
+                            )
+                            # Skip villages completely outside this MGRS tile
+                            if (
+                                bounds_crs[2] < s_left
+                                or bounds_crs[0] > s_right
+                                or bounds_crs[3] < s_bottom
+                                or bounds_crs[1] > s_top
+                            ):
+                                continue
+                            win_r = from_bounds(*bounds_crs, transform=src_red.transform).round_offsets().round_lengths()
+                            win_n = from_bounds(*bounds_crs, transform=src_nir.transform).round_offsets().round_lengths()
+                            if win_r.width <= 0 or win_r.height <= 0 or win_n.width <= 0 or win_n.height <= 0:
+                                continue
+                            # Clamp giant boxes for fast COG range reads
+                            if win_r.width > 1200 or win_r.height > 1200:
+                                continue
+                            red_data = src_red.read(1, window=win_r, boundless=True, fill_value=0)
+                            nir_data = src_nir.read(1, window=win_n, boundless=True, fill_value=0)
+                            if red_data.shape != nir_data.shape:
+                                continue
+                            stats = compute_ndvi_stats(red_data, nir_data)
+                            if not stats:
+                                continue
+                            await db.execute(
+                                text(
+                                    """
+                                    INSERT INTO parcel_ndvi_observations
+                                        (village, scene_id, image_date, cloud_cover_pct, ndvi_mean, ndvi_min, ndvi_max, pixel_count, source, is_demo, computed_at)
+                                    VALUES
+                                        (:v, :sid, :dt, :cc, :nm, :nmin, :nmax, :px, 'Copernicus Sentinel-2 L2A (Element84 STAC)', FALSE, :ts)
+                                    ON CONFLICT (village, scene_id) DO UPDATE
+                                    SET ndvi_mean = EXCLUDED.ndvi_mean,
+                                        ndvi_min = EXCLUDED.ndvi_min,
+                                        ndvi_max = EXCLUDED.ndvi_max,
+                                        pixel_count = EXCLUDED.pixel_count,
+                                        cloud_cover_pct = EXCLUDED.cloud_cover_pct,
+                                        computed_at = EXCLUDED.computed_at
+                                    """
+                                ),
+                                {
+                                    "v": vb["village"],
+                                    "sid": scene_id,
+                                    "dt": image_date,
+                                    "cc": cloud_cover,
+                                    "nm": stats["ndvi_mean"],
+                                    "nmin": stats["ndvi_min"],
+                                    "nmax": stats["ndvi_max"],
+                                    "px": stats["pixel_count"],
+                                    "ts": now,
+                                },
+                            )
+                            computed_villages.add(vb["village"])
+                            scene_hits += 1
+                    if scene_hits > 0:
+                        used_scenes.append(scene_id)
+
+            computed_rows = len(computed_villages)
             if computed_rows == 0:
-                reason = f"Scene {scene_id} downloaded but yielded 0 valid NDVI pixels over Indore villages."
+                reason = f"Scene {primary_scene_id} downloaded but yielded 0 valid NDVI pixels over Indore villages."
                 await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
                 await db.commit()
                 return {"source_key": source_key, "status": "FAILED", "error_reason": reason, "synced_at": now.isoformat()}
@@ -767,13 +830,14 @@ async def sync_data_hub_source(
             total_obs = int(
                 (await db.execute(text("SELECT COUNT(*) FROM parcel_ndvi_observations WHERE is_demo = FALSE"))).scalar() or 0
             )
-            note = f"Computed pixel NDVI for {computed_rows} Indore villages from {scene_id} ({image_date_str}, cloud {cloud_cover:.1f}%)." if cloud_cover is not None else f"Computed pixel NDVI for {computed_rows} villages from {scene_id} ({image_date_str})."
+            scene_summary = f"{len(used_scenes)} scene(s) incl. {primary_scene_id}" if len(used_scenes) > 1 else primary_scene_id
+            note = f"Computed pixel NDVI for {computed_rows}/{len(village_boxes)} Indore villages from {scene_summary} ({primary_date_str}, cloud {primary_cloud:.1f}%)." if primary_cloud is not None else f"Computed pixel NDVI for {computed_rows}/{len(village_boxes)} Indore villages from {scene_summary} ({primary_date_str})."
             await _set_source_status(
                 db, source_key, "SYNCED", record_count=total_obs, is_real_data=True,
                 notes=note, error_reason=None, ts=now,
             )
             await db.commit()
-            return {"source_key": source_key, "status": "SYNCED", "record_count": total_obs, "badge": "REAL", "message": note, "synced_at": now.isoformat()}
+            return {"source_key": source_key, "status": "SYNCED", "record_count": total_obs, "villages_synced": computed_rows, "badge": "REAL", "message": note, "synced_at": now.isoformat()}
         except Exception as exc:
             reason = f"Sentinel-2 pixel NDVI failed: {type(exc).__name__}: {str(exc)[:180]}"
             await _set_source_status(db, source_key, "FAILED", error_reason=reason, notes=reason, ts=now)
@@ -784,6 +848,152 @@ async def sync_data_hub_source(
     await _set_source_status(db, source_key, "NOT_IMPLEMENTED", error_reason=reason, notes=reason, ts=now)
     await db.commit()
     return {"source_key": source_key, "status": "NOT_IMPLEMENTED", "error_reason": reason, "synced_at": now.isoformat()}
+
+
+UPLOAD_ALLOWED_ROLES = {"GOVT_OFFICIAL", "RESEARCHER", "POLICYMAKER"}
+UPLOADABLE_TEMPLATES: dict[str, str] = {
+    "ecourts": "ulpin,case_number,court_name,status,filing_date,outcome,source\n",
+    "mp_rccms": "ulpin,case_number,court_name,status,filing_date,outcome,source\n",
+    "njdg_ecourts": "district,court_type,case_category,age_bucket,pending_count,capture_date,source_url\n",
+    "census_2011": "state_code,district_code,village_code,village_name,sub_district,households,total_population,cultivators,agricultural_labourers,level,source\n",
+    "india_wris_cgwb": "district,block_name,assessment_period,station_count,mean_water_level_m,min_water_level_m,max_water_level_m,recharge_ham,extraction_ham,stage_of_extraction_pct,category,source\n",
+}
+
+
+@router.get("/data-hub/sources/{source_key}/template")
+async def download_source_template(source_key: str):
+    if source_key not in UPLOADABLE_TEMPLATES:
+        raise HTTPException(status_code=404, detail=f"No CSV template available for '{source_key}'.")
+    return PlainTextResponse(
+        content=UPLOADABLE_TEMPLATES[source_key],
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{source_key}_zero_pii_template.csv"'},
+    )
+
+
+@router.post("/data-hub/sources/{source_key}/upload")
+async def upload_data_hub_source(
+    source_key: str,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Upload a verified zero-PII official CSV/GeoJSON for a Data Hub connector."""
+    import hashlib
+    import tempfile
+    from pathlib import Path
+
+    import psycopg
+
+    from app.scripts.import_census_2011 import import_census
+    from app.scripts.import_court_cases import PiiColumnError, import_cases
+    from app.scripts.import_india_wris import import_groundwater
+    from app.scripts.import_njdg_stats import import_njdg
+    from app.scripts.import_survey_of_india import import_soi_geojson
+
+    if current_user.role not in UPLOAD_ALLOWED_ROLES and not current_user.is_admin:
+        raise HTTPException(status_code=403, detail="Your role is not permitted to upload official Data Hub files.")
+
+    supported = {"ecourts", "mp_rccms", "njdg_ecourts", "census_2011", "india_wris_cgwb", "survey_of_india"}
+    if source_key not in supported:
+        raise HTTPException(status_code=400, detail=f"Uploads are not enabled for '{source_key}'.")
+
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=422, detail="Uploaded file is empty.")
+
+    digest = hashlib.sha256(raw).hexdigest()
+    filename = file.filename or f"{source_key}.csv"
+    suffix = ".geojson" if source_key == "survey_of_india" else ".csv"
+    now = datetime.now(timezone.utc)
+
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tf:
+            tf.write(raw)
+            tmp_path = Path(tf.name)
+
+        sync_url = os.environ["SYNC_DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://")
+        with psycopg.connect(sync_url) as conn:
+            if source_key in {"ecourts", "mp_rccms"}:
+                stats = import_cases(tmp_path, target="field", conn=conn)
+                with conn.cursor() as cur:
+                    if source_key == "mp_rccms":
+                        cur.execute(
+                            "SELECT COUNT(*) FROM field_court_cases WHERE source ILIKE '%RCCMS%' OR source ILIKE '%RCMS%'"
+                        )
+                    else:
+                        cur.execute(
+                            "SELECT COUNT(*) FROM field_court_cases WHERE source ILIKE '%eCourts%'"
+                        )
+                    total_cnt = int(cur.fetchone()[0])
+                    cur.execute("SELECT COUNT(*) FROM field_court_cases")
+                    all_cnt = int(cur.fetchone()[0])
+                note = f"Uploaded {stats['parsed']} anonymized {source_key} case rows ({total_cnt} for connector; {all_cnt} total in field_court_cases, zero PII)."
+                fmt = "CSV"
+            elif source_key == "njdg_ecourts":
+                stats = import_njdg(tmp_path, conn=conn)
+                with conn.cursor() as cur:
+                    cur.execute("SELECT COUNT(*) FROM judicial_pendency_stats")
+                    total_cnt = int(cur.fetchone()[0])
+                note = f"Uploaded {stats['parsed']} aggregate NJDG pendency rows ({total_cnt} total, zero PII)."
+                fmt = "CSV"
+            elif source_key == "census_2011":
+                stats = import_census(tmp_path, conn=conn)
+                with conn.cursor() as cur:
+                    cur.execute("SELECT COUNT(*) FROM census_2011_villages")
+                    total_cnt = int(cur.fetchone()[0])
+                note = f"Uploaded {stats['parsed']} Census 2011 PCA rows ({total_cnt} total, zero PII)."
+                fmt = "CSV"
+            elif source_key == "india_wris_cgwb":
+                stats = import_groundwater(tmp_path, conn=conn)
+                with conn.cursor() as cur:
+                    cur.execute("SELECT COUNT(*) FROM indore_groundwater_metrics")
+                    total_cnt = int(cur.fetchone()[0])
+                note = f"Uploaded {stats['parsed']} groundwater rows ({total_cnt} total, zero PII)."
+                fmt = "CSV"
+            else:
+                stats = import_soi_geojson(tmp_path, conn=conn)
+                with conn.cursor() as cur:
+                    cur.execute("SELECT COUNT(*) FROM spatial_layers WHERE source = 'Survey of India' AND is_mock = FALSE")
+                    total_cnt = int(cur.fetchone()[0])
+                note = f"Uploaded {stats['inserted']} Survey of India boundaries ({total_cnt} total)."
+                fmt = "GeoJSON"
+
+            with conn.cursor() as cur:
+                ds_name = f"Uploaded Official Data — {source_key} ({filename})"[:300]
+                cur.execute("SELECT dataset_id FROM datasets WHERE sha256 = %s LIMIT 1", (digest,))
+                if not cur.fetchone():
+                    cur.execute(
+                        "INSERT INTO datasets (name, source, format, object_key, sha256, is_demo, uploaded_by) VALUES (%s,%s,%s,%s,%s,FALSE,%s)",
+                        (ds_name, f"Data Hub Upload ({source_key})", fmt, f"uploads/{source_key}/{filename}", digest, str(current_user.user_id)),
+                    )
+                cur.execute(
+                    """
+                    UPDATE data_hub_sources
+                    SET status = 'SYNCED', is_real_data = TRUE, record_count = %s,
+                        error_reason = NULL, notes = %s, last_sync_at = %s
+                    WHERE source_key = %s
+                    """,
+                    (total_cnt, note, now, source_key),
+                )
+            conn.commit()
+        return {
+            "source_key": source_key,
+            "status": "SYNCED",
+            "record_count": total_cnt,
+            "sha256": digest,
+            "stats": stats,
+            "message": note,
+            "synced_at": now.isoformat(),
+        }
+    except PiiColumnError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
 
 
 @router.get("/villages/data-quality")

@@ -1,0 +1,45 @@
+{
+  "model_name": "diversion_ml_latest",
+  "model_type": "SUPERVISED_ML",
+  "algorithm": "HistGradientBoostingClassifier",
+  "version": "v20261228_053543",
+  "scope": "Indore District",
+  "provenance": "REAL",
+  "advisory_only": true,
+  "source_csv": "indore_diversion_labeled.csv",
+  "circle_rate_source": "NOT_PROVIDED_DEFAULT_ZERO",
+  "rainfall_source": "GEE_CHIRPS_V3",
+  "trained_at": "2026-12-28T05:35:43.939112+00:00",
+  "row_count": 2000,
+  "train_count": 1600,
+  "test_count": 400,
+  "class_counts": {
+    "0": 1000,
+    "1": 1000
+  },
+  "features": [
+    "ndvi_degradation",
+    "dist_infra_km",
+    "circle_rate_var_pct",
+    "canal_irrigation",
+    "slope_deg",
+    "rainfall_anomaly_mm"
+  ],
+  "constant_features": [
+    "circle_rate_var_pct"
+  ],
+  "metrics": {
+    "roc_auc": 0.8661,
+    "brier_score": 0.1434,
+    "permutation_importance_roc_auc": {
+      "dist_infra_km": 0.2614,
+      "rainfall_anomaly_mm": 0.1102,
+      "ndvi_degradation": 0.0299,
+      "circle_rate_var_pct": 0.0,
+      "canal_irrigation": 0.0,
+      "slope_deg": -0.0007
+    }
+  },
+  "baseline_note": "Complements deterministic Eq. 3.1 (Diversion Probability). DHI Eq. 3.2 (total 1.898 on parcels A, B, C) remains strictly deterministic until real labeled ULPIN-linked court-case outcomes are available.",
+  "human_review_disclaimer": "Advisory ML estimate for decision support only. Not an executive, revenue, or judicial determination. Requires human expert verification."
+}

@@ -1,0 +1,20 @@
+district,court_type,case_category,age_bucket,pending_count,capture_date,source_url
+Indore,District Court,CIVIL,0 to 1 Years,22965,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,CIVIL,1 to 3 Years,11086,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,CIVIL,3 to 5 Years,5591,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,CIVIL,5 to 10 Years,6544,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,CIVIL,10 to 20 Years,1777,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,CIVIL,20 to 30 Years,40,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,CIVIL,Above 30 Years,2,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,CIVIL_TOTAL,All Ages,48005,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,CRIMINAL,Less than 1 Year,66402,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,CRIMINAL,1 to 3 Years,42862,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,CRIMINAL,3 to 5 Years,35156,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,CRIMINAL,5 to 10 Years,52294,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,CRIMINAL,Above 10 Years,9227,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,CRIMINAL_TOTAL,All Ages,205941,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,CIV_SUITS,All Ages,14341,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,MACP,All Ages,11630,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,EXE_PET,All Ages,10543,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,CIVIL_APPEAL,All Ages,677,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
+Indore,District Court,COMMERCIAL_SUIT,All Ages,470,2026-12-28,https://njdg.ecourts.gov.in/njdg_v3/?p=home/index&state_code=23~23&dist_code=47
