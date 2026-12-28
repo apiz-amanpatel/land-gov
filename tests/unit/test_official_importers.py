@@ -116,6 +116,10 @@ def test_court_cases_parses_anonymized_csv_and_protects_dhi_baseline(tmp_path: P
         def execute(self, sql: str, params: tuple = ()) -> None:
             self.executed.append((sql, params))
 
+        def executemany(self, sql: str, seq_of_params) -> None:
+            for params in seq_of_params:
+                self.executed.append((sql, params))
+
         def fetchone(self):
             return None
 

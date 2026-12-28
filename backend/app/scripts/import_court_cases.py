@@ -39,6 +39,15 @@ FORBIDDEN_PII_COLUMNS = {
     "owner",
     "applicant_name",
     "parties",
+    "advocate",
+    "advocate_name",
+    "judge_name",
+    "plaintiff",
+    "defendant",
+    "applicant",
+    "appellant",
+    "litigant",
+    "contact",
 }
 
 
@@ -72,9 +81,12 @@ def validate_and_parse_cases_csv(path: Path) -> list[dict[str, Any]]:
         if missing:
             raise ValueError(f"Missing required column(s): {', '.join(missing)}")
 
-        parsed: list[dict[str, Any]] = []
+        parsed_by_key: dict[tuple[str, str, str], dict[str, Any]] = {}
         for row_num, raw in enumerate(reader, start=2):
-            ulpin = (raw.get(norm_map["ulpin"]) or "").strip()
+            ulpin_raw = (raw.get(norm_map["ulpin"]) or "").strip()
+            ulpin: str | None = ulpin_raw[:20] if ulpin_raw else None
+            if ulpin and ulpin.upper() in {"NULL", "NONE", "N/A", "NA", "UNLINKED", "ECOURTS-INDORE-DC", "RCMS-INDORE-RAU"}:
+                ulpin = None
             case_no = (raw.get(norm_map["case_number"]) or "").strip()
             court = (raw.get(norm_map["court_name"]) or "").strip()
             status = (raw.get(norm_map["status"]) or "").strip().upper()
@@ -82,8 +94,8 @@ def validate_and_parse_cases_csv(path: Path) -> list[dict[str, Any]]:
             outcome = (raw.get(norm_map["outcome"]) or "").strip() if "outcome" in norm_map else ""
             source = (raw.get(norm_map["source"]) or "").strip() if "source" in norm_map else ""
 
-            if not ulpin or not case_no or not court or not status:
-                raise ValueError(f"Row {row_num}: ulpin, case_number, court_name, and status are required.")
+            if not case_no or not court or not status:
+                raise ValueError(f"Row {row_num}: case_number, court_name, and status are required.")
             if status not in ALLOWED_STATUSES:
                 raise ValueError(f"Row {row_num}: invalid status '{status}'. Allowed: {sorted(ALLOWED_STATUSES)}")
 
@@ -94,18 +106,28 @@ def validate_and_parse_cases_csv(path: Path) -> list[dict[str, Any]]:
                 except ValueError as exc:
                     raise ValueError(f"Row {row_num}: invalid ISO filing_date '{filing_raw}'.") from exc
 
-            parsed.append(
-                {
-                    "ulpin": ulpin[:20],
-                    "case_number": case_no[:80],
-                    "court_name": court[:150],
-                    "status": status[:20],
-                    "filing_date": filing_date,
-                    "outcome": outcome[:120] or None,
-                    "source": (source or "eCourts / MP RCCMS (anonymized CSV)")[:200],
+            rec = {
+                "ulpin": ulpin,
+                "case_number": case_no[:80],
+                "court_name": court[:150],
+                "status": status[:20],
+                "filing_date": filing_date,
+                "outcome": outcome[:120] or None,
+                "source": (source or "eCourts / MP RCCMS (anonymized CSV)")[:200],
+            }
+            dedup_key = (rec["case_number"], rec["court_name"], rec["source"])
+            existing = parsed_by_key.get(dedup_key)
+            if existing is None:
+                parsed_by_key[dedup_key] = rec
+            else:
+                parsed_by_key[dedup_key] = {
+                    **existing,
+                    "ulpin": rec["ulpin"] or existing["ulpin"],
+                    "status": rec["status"],
+                    "filing_date": rec["filing_date"] or existing["filing_date"],
+                    "outcome": rec["outcome"] or existing["outcome"],
                 }
-            )
-    return parsed
+    return list(parsed_by_key.values())
 
 
 def _connect() -> psycopg.Connection:
@@ -133,33 +155,39 @@ def import_cases(
     active_conn = _connect() if owns_conn else conn
     try:
         with active_conn.cursor() as cur:
-            for r in rows:
-                if target in {"field", "both"}:
-                    cur.execute(
-                        """
-                        INSERT INTO field_court_cases (
-                            case_number, court_name, ulpin, status, filing_date, outcome, source
-                        )
-                        VALUES (%s, %s, %s, %s, %s, %s, %s)
-                        ON CONFLICT (case_number, court_name, ulpin) DO UPDATE SET
-                            status = EXCLUDED.status,
-                            filing_date = EXCLUDED.filing_date,
-                            outcome = EXCLUDED.outcome,
-                            source = EXCLUDED.source
-                        """,
-                        (
-                            r["case_number"],
-                            r["court_name"],
-                            r["ulpin"],
-                            r["status"],
-                            r["filing_date"],
-                            r["outcome"],
-                            r["source"],
-                        ),
+            if target in {"field", "both"}:
+                batch_sql = """
+                    INSERT INTO field_court_cases (
+                        case_number, court_name, ulpin, status, filing_date, outcome, source
                     )
-                    field_upserted += 1
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (case_number, court_name, source) DO UPDATE SET
+                        ulpin = COALESCE(EXCLUDED.ulpin, field_court_cases.ulpin),
+                        status = EXCLUDED.status,
+                        filing_date = COALESCE(EXCLUDED.filing_date, field_court_cases.filing_date),
+                        outcome = COALESCE(EXCLUDED.outcome, field_court_cases.outcome)
+                """
+                params = [
+                    (
+                        r["case_number"],
+                        r["court_name"],
+                        r["ulpin"],
+                        r["status"],
+                        r["filing_date"],
+                        r["outcome"],
+                        r["source"],
+                    )
+                    for r in rows
+                ]
+                chunk_size = 1000
+                for idx in range(0, len(params), chunk_size):
+                    cur.executemany(batch_sql, params[idx : idx + chunk_size])
+                field_upserted = len(params)
 
-                if target in {"land", "both"}:
+            if target in {"land", "both"}:
+                for r in rows:
+                    if not r["ulpin"]:
+                        continue
                     if r["ulpin"] in DHI_BASELINE_ULPINS:
                         skipped_baseline += 1
                         continue

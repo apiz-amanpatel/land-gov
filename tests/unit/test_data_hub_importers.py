@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.scripts.import_census_2011 import validate_and_parse_census_csv
-from app.scripts.import_court_cases import PiiColumnError
+from app.scripts.import_court_cases import PiiColumnError, validate_and_parse_cases_csv
 from app.scripts.import_india_wris import validate_and_parse_groundwater_csv
 from app.scripts.import_njdg_stats import validate_and_parse_njdg_csv
 from app.scripts.import_survey_of_india import extract_indore_features
@@ -137,3 +137,30 @@ def test_data_hub_template_and_upload_guards() -> None:
         )
         assert r_pii.status_code == 422
         assert "petitioner" in r_pii.json()["detail"].lower()
+
+
+def test_court_cases_nullable_ulpin_dedup_and_pii_guard(tmp_path: Path) -> None:
+    p = tmp_path / "district_cases.csv"
+    p.write_text(
+        "ulpin,case_number,court_name,status,filing_date,outcome,source\n"
+        ",RCS A/1/2025,\"District Court, Indore\",PENDING,,Initial,eCourts India\n"
+        "ECOURTS-INDORE-DC,RCS A/1/2025,\"District Court, Indore\",PENDING,2024-12-24,Hearing,eCourts India\n"
+        "80L8LPD8P4HCH0,0001/A-6/2026-27,Tehsildar Rau,PENDING,2026-01-10,Mutation,MP RCCMS\n",
+        encoding="utf-8",
+    )
+    rows = validate_and_parse_cases_csv(p)
+    assert len(rows) == 2
+    by_case = {r["case_number"]: r for r in rows}
+    assert by_case["RCS A/1/2025"]["ulpin"] is None
+    assert by_case["RCS A/1/2025"]["filing_date"].isoformat() == "2024-12-24"
+    assert by_case["RCS A/1/2025"]["outcome"] == "Hearing"
+    assert by_case["0001/A-6/2026-27"]["ulpin"] == "80L8LPD8P4HCH0"
+
+    bad = tmp_path / "bad_adv.csv"
+    bad.write_text(
+        "ulpin,case_number,court_name,status,filing_date,advocate_name\n"
+        ",RCS A/2/2025,DC Indore,PENDING,2025-01-01,REDACTED\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(PiiColumnError):
+        validate_and_parse_cases_csv(bad)
